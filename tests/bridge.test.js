@@ -427,6 +427,8 @@ test('exports guard against formula injection and keep numbers as numbers', () =
   assert.equal(C.safeCell(-1234.567), '-1234.57');
   assert.equal(C.safeCell('Line\tone\ntwo'), 'Line one two');
   assert.equal(C.safeCell(null), '');
+  for (const hidden of ['\v', '\f', '\uFEFF', '\u200B', '\x00', '\x1f', ' ']) assert.equal(C.safeCell(hidden + '=1+1'), "' =1+1", JSON.stringify(hidden)); // a formula behind an invisible character
+  assert.equal(C.safeCell(' -5'), ' -5');
   assert.equal(C.toTSV([['a', 1], ['=b', -2]]), "a\t1\n'=b\t-2");
   assert.equal(C.toCSV([['Bolt, large', 'say "hi"'], ['=x', 3]]), '"Bolt, large","say ""hi"""\n\'=x,3');
 });
@@ -621,4 +623,85 @@ test('a negative number in text form is exported as a number, and a formula is s
   assert.equal(C.safeCell('-0.041667'), '-0.041667');
   assert.equal(C.safeCell('-0.04+1'), "'-0.04+1");
   assert.equal(C.toCSV([['Rate', '0.041667'], ['-cmd', 0.041667]]), "Rate,0.041667\n'-cmd,0.04");
+});
+
+test('a number too large for JavaScript, or negative twice, is refused', () => {
+  for (const bad of ['1e999', '9'.repeat(310), '-5-', '-5%-']) assert.ok(Number.isNaN(C.parseNumber(bad)), bad.slice(0, 12));
+  assert.equal(C.parseNumber('5-'), -5);
+  assert.deepEqual(C.read('flux', 'account,type,budget,actual\nRent,expense,1e999,2\n').errors, [{row: 2, col: 'budget', msg: '“1e999” is not a number.', fix: 'Enter a number or clear the cell.'}]);
+});
+
+test('standing notices come first, and the message box folds the rest away without losing any', () => {
+  const rd = C.read('flux', 'account,budget,actual\n' + Array.from({length: 7}, (_, i) => `Total ${i},1,2\n`).join('') + 'Product sales,100,120\n');
+  assert.equal(rd.warnings.length, 8);
+  assert.match(rd.warnings[0].msg, /^No type was given for 1 line/);
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()(), box = {};
+  const src = html.slice(html.indexOf('function paintMsgs('), html.indexOf('function render('));
+  const paint = new vm.Script(`(function ($, esc) {${src}\nreturn paintMsgs;})`, {filename: 'index.html#paintMsgs'}).runInThisContext()(() => box, esc);
+  paint({m: {}, rd});
+  const [shown, folded] = box.innerHTML.split('<details>');   // six notes show; the rest sit in a fold the reader can open, so none is lost
+  assert.ok(shown.includes('No type was given') && shown.includes('Total 4') && !shown.includes('Total 5'), 'six notes are listed');
+  assert.ok(folded.includes('<summary>And 2 more notes.</summary>') && folded.includes('Total 5') && folded.includes('Total 6'), 'the other two are in the fold');
+  rd.warnings.pop();
+  paint({m: {}, rd});
+  assert.ok(box.innerHTML.includes('And 1 more note.'));
+});
+
+test('account flux leaves out a computed line only when the whole name matches and no type is given', () => {
+  const typed = C.read('flux', 'account,type,budget,actual\nContribution to 401k,expense,10,12\nNet income tax,expense,5,6\nOperating loss reserve,expense,1,2\nNet income,revenue,100,120\n');
+  assert.deepEqual([typed.rows.length, typed.warnings.length, typed.errors.length], [4, 0, 0]);
+  const bare = C.read('flux', 'account,budget,actual\nSales,100,120\nNet income,40,50\nNet income tax,5,6\n');
+  assert.deepEqual(bare.rows.map(r => r.account), ['Sales', 'Net income tax']);
+  assert.ok(bare.warnings.some(w => w.row === 3 && w.msg.startsWith('“Net income” looks like a total')));
+});
+
+test('account flux leaves out a computed line that carries the usual trimmings, and keeps a real account that starts the same way', () => {
+  const out = ['Net income (loss)', 'Operating income / (loss)', 'Net income/loss', 'Net (loss) income', 'Gross margin %', 'Gross margin (%)', 'Gross profit margin', 'Net income before tax', 'Net profit after taxes', 'EBITDA (adjusted)', 'Adjusted EBITDA', 'EBITDA margin', 'Net income:', 'NET INCOME', '  Operating result  '];
+  const keep = ['Net income tax', 'Contribution to 401k', 'Contribution (401k match)', 'Contribution income', 'Operating loss reserve', 'Gross margin adjustments', 'Operating income taxes', 'Net sales', 'Contributions'];
+  const r = C.read('flux', 'account,budget,actual\nSales,100,120\n' + [...out, ...keep].map(n => `"${n}",10,12`).join('\n') + '\n');
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.rows.map(x => x.account), ['Sales', ...keep]);
+  assert.equal(r.warnings.filter(w => w.msg.includes('looks like a total')).length, out.length);
+});
+
+test('an explicit budget column takes the base slot whatever the column order', () => {
+  const m = C.mapHeaders('flux', ['Account', 'Forecast', 'Budget', 'Actual']);
+  assert.deepEqual([m.idx.base, m.idx.actual, m.labels, m.ignored], [2, 3, {base: 'Budget', actual: 'Actual'}, ['Forecast']]);
+  const p = C.mapHeaders('flux', ['Account', 'Fcst', 'Actual', 'Prior year']);
+  assert.deepEqual([p.idx.base, p.idx.actual, p.ignored], [3, 2, ['Fcst']]);
+});
+
+test('walk: a second start or end row is reported and the first one stands', () => {
+  const rd = C.read('walk', 'label,amount,category\nOpen,100,start\nA,10,\nOpen again,999,start\nClose,110,end\nClose again,5,end\n');
+  assert.deepEqual([rd.meta.start, rd.meta.end], [{label: 'Open', value: 100}, {label: 'Close', value: 110}]);
+  assert.deepEqual(rd.warnings, [{row: 4, msg: '“Open again” is a second start row, so it was left out.'}, {row: 6, msg: '“Close again” is a second end row, so it was left out.'}]);
+});
+
+test('walk commentary counts the unexplained step, and never names the roll-up', () => {
+  const A = {kind: 'step', label: 'A', amount: 100}, Bs = {kind: 'step', label: 'B', amount: -50}, F = C.formatter('$', 0, []);
+  const say = (steps, end, o) => C.commentary(C.bridge(C.walk(1000, steps, end), {startLabel: 'Start', endLabel: 'End', ...o}), F, {subject: 'End', baseNoun: 'start'})[0];
+  // 1,000 + 100 - 50 = 1,050 against an entered 800: the plug of -250 is the largest driver.
+  assert.equal(say([A, Bs], 800), 'End was $800, $200 (20.0%) below start of $1,000, a favorable variance. The main drivers were Unexplained (−$250) and B (−$50). A (+$100) partly offset that. $250 of the change is not explained by the listed drivers.');
+  assert.equal(say([A], 1000), 'End was $1,000, in line with start. The largest movements offset each other: A (+$100) and Unexplained (−$100). $100 of the change is not explained by the listed drivers.');
+  assert.equal(say([{kind: 'step', label: 'Tiny', amount: 0.001}], null), 'End was $1,000, in line with start.');
+  // X -900 against twenty steps of 41 to 60 (sum 1,010): end 1,110. The top 8 keep X and 60 down to 54; the three named drivers sum to 177, less than 900.
+  const small = [{kind: 'step', label: 'X', amount: -900}, ...Array.from({length: 20}, (_, i) => ({kind: 'step', label: `S${i + 1}`, amount: 41 + i}))];
+  assert.equal(say(small, null), 'End was $1,110, $110 (11.0%) above start of $1,000, an unfavorable variance. The main drivers were S20 (+$60), S19 (+$59) and S18 (+$58). X (−$900) moved the other way.');
+  // Big 500 and eleven steps of 35: with three steps kept, nine roll up to 315 and must not be named.
+  const many = [{kind: 'step', label: 'Big', amount: 500}, ...Array.from({length: 11}, (_, i) => ({kind: 'step', label: `S${i + 1}`, amount: 35}))];
+  assert.equal(say(many, null, {topN: 3}), 'End was $1,885, $885 (88.5%) above start of $1,000, an unfavorable variance. The main drivers were Big (+$500), S1 (+$35) and S2 (+$35).');
+});
+
+test('the check line states cost variance in the earned value convention', () => {
+  const B = C.bridge(C.rateUsage(C.read('ru', 'item,earned_hours,budgeted_rate,actual_hours,actual_rate\nA,170,100,153,100\n').rows, {evm: true}), {});
+  assert.deepEqual([B.start, B.end, B.evm], [17000, 15300, true]);
+  assert.equal(C.check(B, C.formatter('$', 0, [])).text, 'Drivers sum to the cost variance. +$1,700 total, residual $0.00. Checked on unrounded amounts; rounded figures can differ in the last digit.');
+});
+
+test('a note is cleared when a line changes type, or when any line sharing its name changes', () => {
+  const notes = new Map([['Rent', 'Lease step'], ['Fees', 'Audit'], ['Same', 'Kept']]);
+  const was = [{account: 'Rent', type: 'expense', base: 5, actual: 6}, {account: 'Fees', type: 'expense', base: 1, actual: 2}, {account: 'Fees', type: 'expense', base: 3, actual: 4}, {account: 'Same', type: 'expense', base: 7, actual: 8}];
+  const now = [{account: 'Rent', type: 'revenue', base: 5, actual: 6}, {account: 'Fees', type: 'expense', base: 1, actual: 9}, {account: 'Fees', type: 'expense', base: 3, actual: 4}, {account: 'Same', type: 'expense', base: 7, actual: 8}];
+  const k = C.keepNotes(notes, was, now);
+  assert.deepEqual([[...k.notes], k.cleared], [[['Same', 'Kept']], 2]);
 });

@@ -119,6 +119,7 @@ td input.why{width:100%;min-width:15em;padding:8px 10px;border:1px solid var(--r
 .msg.bad{border-left-color:var(--red);background:var(--redwash)}
 .msg.ok{border-left-color:var(--green)}
 .msg ul,.err ul{margin:0;padding-left:20px;display:grid;gap:4px}
+.msg summary{cursor:pointer;min-height:24px}.msg details ul{margin-top:4px}
 .err{border:1px solid var(--rule);border-left:6px solid var(--red);border-radius:14px;padding:clamp(16px,3vw,28px);display:grid;gap:12px}
 .err h1{font-size:clamp(24px,3vw,34px);font-weight:800}
 .data{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:32px}
@@ -237,12 +238,14 @@ function parseNumber(v) {
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); if (/^-|-%?$/.test(s)) return NaN; } // "(-5)" is negative twice: refused, not read as +5
   const pct = s.endsWith('%');
   if (pct) s = s.slice(0, -1);
+  if (s.length > 1 && s[0] === '-' && s.endsWith('-')) return NaN; // "-5-" is negative twice, like "(-5)"
   if (s.endsWith('-')) { neg = !neg; s = s.slice(0, -1); }
   if (s[0] === '-') { neg = !neg; s = s.slice(1); } else if (s[0] === '+') s = s.slice(1);
   // A comma is a thousands separator only. "1,5" may be a decimal comma, so it is refused instead of read as 15.
   if (s.includes(',')) { if (!/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) return NaN; s = s.replace(/,/g, ''); }
   if (!/^(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return NaN;
   const n = Number(s) * (pct ? 0.01 : 1);
+  if (!isFinite(n)) return NaN; // "1e999" is Infinity to JavaScript: refused, not printed as $∞
   return neg ? -n : n;
 }
 
@@ -333,20 +336,24 @@ function mapHeaders(mode, headers) {
   };
   // A forecast is the newer column beside a budget and the older one beside actuals.
   const fc = [sc.measures && headers.some(h => sideOf(norm(h), SIDES.slice(1))[1]) ? 'base' : 'actual', {forecast: 'Forecast', fcst: 'Forecast'}, ['forecast', 'fcst']];
+  const put = (i, key, side, label) => { if (!key || key in idx) return false; idx[key] = i; if (side && !(side in labels)) labels[side] = label; return true; };
+  const later = []; // forecast columns wait, so an explicit budget, plan or prior-year column takes the base slot in any column order
   headers.forEach((h, i) => {
     const n = norm(h);
     let key = Object.keys(sc.cols).find(k => sc.cols[k].includes(n)), side, label;
-    if (!key && sc.measures) [key, side, label] = sideOf(n, [...SIDES, fc]);
-    if (key && !(key in idx)) {
-      idx[key] = i;
-      if (side && !(side in labels)) labels[side] = label;
-    } else if (n) ignored.push(h);
+    if (!key && sc.measures) [key, side, label] = sideOf(n, SIDES);
+    if (!key && sc.measures && sideOf(n, [fc])[0]) return later.push(i);
+    if (!put(i, key, side, label) && n) ignored.push(h);
   });
+  for (const i of later) if (!put(i, ...sideOf(norm(headers[i]), [fc]))) ignored.push(headers[i]);
   return {idx, ignored, labels};
 }
 
 const TOTAL_ROW = /^(grand\s*)?(sub\s*)?totals?\b/i;
-const COMPUTED_ROW = /^(gross\s+(profit|margin)|operating\s+(income|profit|result|loss)|net\s+(income|profit|loss)|ebit(da)?|contribution(\s+margin)?)\b/i;
+// The whole cell must be a computed line's name, alone or with the usual trimmings: "(loss)", "/ loss", "%", "margin", "Adjusted", "before tax", a colon.
+// So "Net income (loss)" and "Gross margin %" are left out, and "Net income tax" and "Contribution to 401k" stay in.
+const COMPUTED_ROW = /^(adjusted\s+)?(gross\s+(profit|margin)|operating\s+(income|profit|result|loss)|net\s+(income|profit|loss)|ebit(da)?|contribution(\s+margin)?)(\s+loss)?(\s+margin)?(\s+(before|after)\s+(income\s+)?tax(es)?)?$/i;
+const isComputed = name => COMPUTED_ROW.test(String(name).replace(/\(\s*(loss(es)?|profit|income|adjusted|adj\.?|unaudited|%)\s*\)|[%:\/]/gi, ' ').replace(/\s+/g, ' ').trim());
 // Whole words, expense words first, so "Cost of sales" is an expense and "Upkeep" is not "up". Direction words count only as the whole cell.
 const typeOf = v => {
   const n = norm(v), s = String(v == null ? '' : v).toLowerCase();
@@ -386,9 +393,13 @@ function read(mode, text) {
       return v;
     };
     const name = txt(sc.name) || `Row ${r.line}`, cat = mode === 'walk' ? norm(txt('category')) : '';
-    if (cat === 'start' || cat === 'end') { out.meta[cat] = {label: name, value: num('amount')}; continue; }
+    if (cat === 'start' || cat === 'end') { // the first one counts; a second is reported, not taken
+      if (out.meta[cat]) out.warnings.push({row: r.line, msg: `“${name}” is a second ${cat} row, so it was left out.`}); else out.meta[cat] = {label: name, value: num('amount')};
+      continue;
+    }
     if (cat === 'subtotal') { out.rows.push({line: r.line, kind: 'subtotal', label: name}); continue; }
-    if (TOTAL_ROW.test(name) || (mode === 'flux' && COMPUTED_ROW.test(name))) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out. Rename it if it is a driver.`}); continue; }
+    // A computed line the user typed as revenue or expense is theirs to keep.
+    if (TOTAL_ROW.test(name) || (mode === 'flux' && isComputed(name) && !txt('type') && !txt('favorable_when'))) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out. Rename it if it is a driver.`}); continue; }
     if (mode === 'pvm' || mode === 'ru') {
       const [qk, pk, ak] = mode === 'pvm' ? ['units', 'price', 'revenue'] : ['qty', 'rate', 'amount'];
       const side = s => {
@@ -419,7 +430,7 @@ function read(mode, text) {
       out.rows.push({line: r.line, kind: 'step', label: name, amount: a, category: txt('category')});
     }
   }
-  if (inferred.length) out.warnings.push({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
+  if (inferred.length) out.warnings.unshift({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
   if (!out.errors.length && !out.rows.some(r => r.kind !== 'subtotal')) return fail('No usable rows were found.', 'Add at least one row of numbers under the header.');
   return out;
 }
@@ -598,7 +609,8 @@ const topDrivers = (B, F, ctx, n = 3) => {
 
 // A typed explanation belongs to the numbers it was written for: it is kept only while its line has the same base and actual.
 function keepNotes(notes, was, now) {
-  const sig = rows => new Map((rows || []).map(r => [r.account, `${r.base}|${r.actual}`])), a = sig(was), b = sig(now), kept = new Map();
+  // Lines that share a name share one signature, so a change in any of them clears the note. A type flip counts as a change.
+  const sig = rows => (rows || []).reduce((m, r) => m.set(r.account, `${m.get(r.account) || ''}${r.type}|${r.base}|${r.actual};`), new Map()), a = sig(was), b = sig(now), kept = new Map();
   for (const [k, v] of notes) if (b.has(k) && a.get(k) === b.get(k)) kept.set(k, v);
   for (const r of now) if (r.note) kept.set(r.account, r.note); // a note in the file always loads
   return {notes: kept, cleared: [...notes].filter(([k, v]) => v && !kept.has(k)).length};
@@ -607,9 +619,10 @@ function keepNotes(notes, was, now) {
 // The line under the chart: do the steps add up to the change, and is part of it a plug?
 function check(B, F) {
   const cents = formatter(F.unit === 'n' ? 'n' : '$', 2, []), un = B.steps.find(s => s.unexplained), bad = Math.abs(B.residual) >= 0.005;
-  const text = bad ? `Drivers do not sum to the total change. ${F.signed(B.change)} total, residual ${cents.money(B.residual)}.`
+  const what = B.evm ? 'cost variance' : 'total change', total = F.signed(B.evm ? -B.change : B.change); // earned value mode states cost variance, like the tiles
+  const text = bad ? `Drivers do not sum to the ${what}. ${total} total, residual ${cents.money(B.residual)}.`
     : un ? `Listed drivers explain ${F.signed(B.change - un.amount)} of the ${F.signed(B.change)} change. ${F.signed(un.amount)} is unexplained.`
-    : `Drivers sum to the total change. ${F.signed(B.change)} total, residual ${cents.money(0)}.`;
+    : `Drivers sum to the ${what}. ${total} total, residual ${cents.money(0)}.`;
   return {state: bad ? 'bad' : un ? 'plug' : 'ok', text: `${text} Checked on unrounded amounts; rounded figures can differ in the last digit.`};
 }
 
@@ -617,8 +630,11 @@ function check(B, F) {
 function commentary(B, F, ctx) {
   const abs = Math.abs(B.change), flat = +abs.toFixed(2) === 0, up = B.change > 0;
   const tone = flat ? null : up === B.higherIsFavorable ? 'favorable' : 'unfavorable';
-  const steps = B.steps.filter(s => s.kind !== 'subtotal' && !s.unexplained && s.amount);
+  const steps = B.steps.filter(s => s.kind !== 'subtotal' && s.amount); // the unexplained step counts: it can be the largest driver
   const same = steps.filter(s => (s.amount > 0) === up).sort(bySize), opp = steps.filter(s => (s.amount > 0) !== up).sort(bySize);
+  const named = a => a.filter(s => s.key !== 'other'), size = a => sum(a, s => Math.abs(s.amount)); // the roll-up is never named
+  // "Partly offset" must hold for the whole bridge and for the steps the two sentences name.
+  const against = (off, top) => size(opp) < size(same) && size(off) < size(top) ? 'partly offset that' : 'moved the other way';
   const out = [];
   if (ctx.evm) {
     const cv = -B.change;
@@ -628,22 +644,22 @@ function commentary(B, F, ctx) {
     out.push(flat ? `${ctx.subject} was ${F.money(B.end)}, in line with ${ctx.baseNoun}.`
       : `${ctx.subject} was ${F.money(B.end)}, ${F.money(abs)}${B.pct == null ? '' : ` (${F.pct(Math.abs(B.pct))})`} ${up ? 'above' : 'below'} ${ctx.baseNoun} of ${F.money(B.start)}, ${tone === 'favorable' ? 'a favorable' : 'an unfavorable'} variance.`);
     // A flat total has no side that "partly offsets" the other.
-    const offset = say => { const big = [...steps].sort(bySize).slice(0, 4); if (big.length) out.push(`The largest movements offset each other: ${joinAnd(big.map(say))}.`); };
+    const offset = say => { const big = named([...steps].sort(bySize)).slice(0, 4); if (big.length > 1) out.push(`The largest movements offset each other: ${joinAnd(big.map(say))}.`); };
     if (B.kind === 'pvm' || B.kind === 'ru') {
       const phrase = s => (PHRASE[s.key] || [s.label.toLowerCase(), s.label.toLowerCase()])[s.amount > 0 ? 0 : 1];
       const say = s => `${phrase(s)} ${s.amount > 0 ? 'added' : B.higherIsFavorable ? 'took off' : 'saved'} ${F.money(Math.abs(s.amount))}`;
       if (flat) offset(s => `${phrase(s)} (${F.signed(s.amount)})`);
       else {
         if (same.length) out.push(`${cap(joinAnd(same.slice(0, 3).map(say)))}.`);
-        if (opp.length) out.push(`${cap(joinAnd(opp.slice(0, 2).map(s => `${phrase(s)} (${F.signed(s.amount)})`)))} partly offset that.`);
+        if (opp.length) out.push(`${cap(joinAnd(opp.slice(0, 2).map(s => `${phrase(s)} (${F.signed(s.amount)})`)))} ${against(opp.slice(0, 2), same.slice(0, 3))}.`);
       }
     } else {
       // An account is described by its own movement, so "higher Materials (+$880K)" cannot be read as a fall in cost.
-      const li = s => s.own == null ? `${s.label} (${F.signed(s.amount)})` : `${s.own > 0 ? 'higher' : 'lower'} ${s.label} (${F.signed(s.own)})`, top = same.slice(0, 3);
+      const li = s => s.own == null ? `${s.label} (${F.signed(s.amount)})` : `${s.own > 0 ? 'higher' : 'lower'} ${s.label} (${F.signed(s.own)})`, top = named(same).slice(0, 3), off = named(opp).slice(0, 2);
       if (flat) offset(li);
       else {
         if (top.length) out.push(`The main driver${top.length > 1 ? 's were' : ' was'} ${joinAnd(top.map(li))}.`);
-        if (opp.length) out.push(`${cap(joinAnd(opp.slice(0, 2).map(li)))} partly offset that.`);
+        if (off.length) out.push(`${cap(joinAnd(off.map(li)))} ${against(off, top)}.`);
       }
     }
   }
@@ -666,10 +682,13 @@ function commentary(B, F, ctx) {
 }
 
 // ---------- exports ----------
-// Text cells that would start a formula in Excel get an apostrophe; numbers pass through.
-// Numbers go out at cents. Text that could start a formula gets an apostrophe; a plain negative number in text form is not a formula.
-const safeCell = v => typeof v === 'number' ? String(Math.round(v * 100) / 100)
-  : (/^[=+\-@]/.test(String(v == null ? '' : v)) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" : '') + String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
+// Numbers go out at cents. In text, control characters (tabs and line breaks too) and zero-width characters become spaces, and a cell whose first visible
+// character could start a formula in Excel gets an apostrophe. A plain negative number in text form is not a formula.
+const safeCell = v => {
+  if (typeof v === 'number') return String(Math.round(v * 100) / 100);
+  const s = String(v == null ? '' : v).replace(/[\x00-\x1f\x7f\uFEFF\u200B]+/g, ' '), t = s.trim();
+  return (/^[=+\-@]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t) ? "'" : '') + s;
+};
 const toTSV = rows => rows.map(r => r.map(safeCell).join('\t')).join('\n');
 const toCSV = rows => rows.map(r => r.map(v => { const s = safeCell(v); return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\n');
 
@@ -809,7 +828,7 @@ function download(name, type, data) {
 function compute() {
   const mode = S.mode, m = S[mode], rd = C.read(mode, m.text), v = {mode, m, rd};
   if (rd.errors.length) return v;
-  if (m.cleared) rd.warnings.push({msg: `Explanations were cleared for ${m.cleared} line${m.cleared === 1 ? '' : 's'} whose numbers changed.`});
+  if (m.cleared) rd.warnings.unshift({msg: `Explanations were cleared for ${m.cleared} line${m.cleared === 1 ? '' : 's'} whose numbers or type changed.`});
   const o = {topN: S.topN, baseLabel: m.lb0, actualLabel: m.lb1};
   let res, ctx;
   if (mode === 'pvm') {
@@ -1079,7 +1098,8 @@ function paintMsgs(v) {
   let h = '';
   if (rd.errors.length) h += `<div class="msg bad"><b>This data could not be read.</b><ul>${rd.errors.slice(0, 6).map(e => `<li>${esc(where(e) + e.msg)} ${esc(e.fix || '')}</li>`).join('')}</ul>${rd.errors.length > 6 ? `<span>And ${rd.errors.length - 6} more.</span>` : ''}</div>`;
   else h += `<div class="msg ok"><span>${v.m.sample ? 'Sample data is loaded. ' : ''}Read ${rd.rows.length} row${rd.rows.length === 1 ? '' : 's'}.${rd.ignored.length ? ` Columns not used: ${esc(rd.ignored.join(', '))}.` : ''}</span></div>`;
-  if (rd.warnings.length) h += `<div class="msg"><b>Check these</b><ul>${rd.warnings.slice(0, 6).map(w => `<li>${esc(where(w) + w.msg)}</li>`).join('')}</ul></div>`;
+  const note = w => `<li>${esc(where(w) + w.msg)}</li>`; // every note can be read: the first six are shown, the rest open on request
+  if (rd.warnings.length) h += `<div class="msg"><b>Check these</b><ul>${rd.warnings.slice(0, 6).map(note).join('')}</ul>${rd.warnings.length > 6 ? `<details><summary>And ${rd.warnings.length - 6} more note${rd.warnings.length === 7 ? '' : 's'}.</summary><ul>${rd.warnings.slice(6).map(note).join('')}</ul></details>` : ''}</div>`;
   $('#msgs').innerHTML = h;
 }
 function render() {
@@ -1130,6 +1150,7 @@ function render() {
     const next = fig.querySelector(`.bar[data-i="${+g.dataset.i + d}"]`);
     if (next) { e.preventDefault(); g.tabIndex = -1; next.tabIndex = 0; next.focus(); }
   });
+  draw.n = 0; // a new analysis gets its own 15 seconds of width retries
   draw();
   ro = new ResizeObserver(() => draw()); ro.observe($('#fighead')); // the heading is as wide as the chart and its height does not depend on it
 }

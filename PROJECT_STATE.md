@@ -6,20 +6,22 @@ Last updated: 2026-12-04
 - Bridge is one self-contained page, `index.html`, with no build step, no dependency and no network request. It turns two columns of numbers into a waterfall chart, a driver table and commentary.
 - It has four bridge types: Price · Volume · Mix (revenue or gross margin), Rate · Usage (with the earned value cost-variance convention), Account flux (materiality thresholds and typed explanations) and Walk (with an Unexplained step when the entered end does not tie).
 - Each type gives a headline slab with six tiles, an SVG waterfall, a driver table with drill-down, commentary built only from the numbers and the typed explanations, and a check line showing the residual. Exports are PNG at 2x, SVG, copy image, CSV, tab-separated copy and print.
-- `tests/bridge.test.js` holds 48 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
+- `tests/bridge.test.js` holds 57 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
 - Every sample is invented: Northwind Components, Tamarack Instruments and the Dunlin-2 program.
 - The folder is a local git repository on `main` with no remote. Nothing has been pushed or published. Publication (a public GitHub repository, GitHub Pages and a card on resonance-ventures.com) waits for Arya's approval.
 - A private demo copy of the page exists as a Claude artifact, visible to Arya only. It is the same file with the Content-Security-Policy line removed, because the artifact host sets its own.
 
 ## Validation (2026-12-04)
-- `node --test` from the repository root: 48 tests, 48 pass, 0 fail. Expected values in the tests are worked out by hand.
-- Independent code review of the first build. The four calculations matched a separate implementation in 20,000 random cases per type, and 30,000 random pastes produced no exception and no NaN. The review's findings were fixed in two rounds (wording that could mislead, number parsing, stale explanations, export contents, accessibility and weaker tests). The two fix rounds were checked by the main session with its own hand-worked inputs, not by a second independent review.
+- `node --test` from the repository root: 57 tests, 57 pass, 0 fail, on Node 22 and Node 26. Expected values in the tests are worked out by hand.
+- Two independent code reviews. The first, on the first build, matched the four calculations against a separate implementation in 20,000 random cases per type, and 30,000 random pastes produced no exception and no NaN. Its findings were fixed in two rounds (wording that could mislead, number parsing, stale explanations, export contents, accessibility and weaker tests). The second review checked those two rounds: 6,000 cases per type and 80,000 random pastes showed no calculation error, and it found 12 other issues (3 high, 4 medium, 5 low), which a third round fixed with tests.
+- The third round was checked by the main session, not by another independent review: the second review's repro inputs were replayed, old and new code were compared on 28 account names, and that check caught one regression in the round (a computed line with a trimming, such as `Net income (loss)`, was no longer left out), fixed with a test.
 - Hand check after the last round: a two-item price, volume and mix case (volume 0, mix −10, price +30, total +20) and the four samples tie to the cent.
 - Embedded-frame check: the page rendered in 14 of 14 sandboxed frames that allow scripts only, at 280, 300, 700 and 900 pixels and in two hidden frames, with downloads and printing hidden and copy offered instead. A frame with no width yet gets the chart at a 320-pixel fallback, and the real width is tried again for 15 seconds.
 - Browser checks from a local server: no console errors; all four samples render; a modified paste rebuilds the analysis; a broken cell and missing columns show the row, the column and the fix; no page-level horizontal scroll at 1280, 375 and 320 pixels; light and dark schemes.
 - Exports were checked under the Content-Security-Policy with the download and clipboard calls stubbed: the PNG is 2000 by 1200 with a valid signature, the SVG is 1000 by 600, and the tables come out as numbers.
-- `file://` in headless Chrome with name resolution blocked, on the first build: the page renders, the chart is drawn and nothing is logged.
-- Not verified: a real file download and a real clipboard write in a desktop browser; Safari and Firefox; print output after the two fix rounds; `file://` after the two fix rounds; the page inside the real artifact viewer; the workflow on GitHub, which has never run; a screen reader pass; chart redraw on a live window resize.
+- Offline check on the current build: opened from `file://` in headless Chrome with name resolution blocked, the page renders, the chart is drawn and nothing is logged.
+- Print check on the current build: printed to PDF from headless Chrome (3 pages). The text holds no NaN or undefined and no buttons.
+- Not verified: a real file download and a real clipboard write in a desktop browser; an exported file opened in Excel; Safari and Firefox; the real print dialog; a double-click from Finder; the page inside the real artifact viewer; the workflow on GitHub, which has never run; a screen reader pass; chart redraw on a live window resize.
 
 ## Decisions that differ from the build spec
 - The account flux bridge keeps the largest steps (8 by default) and every line over the thresholds. The spec asked for the material lines only, but that hid a $750K revenue beat inside Other.
@@ -40,6 +42,10 @@ Last updated: 2026-12-04
 - Excel workbooks and semicolon-separated files are not read.
 - Long tables have no search box.
 - Copy image depends on the browser allowing an image on the clipboard.
+- In account flux a computed line is recognized by name: Gross profit, Operating income, Net income, EBITDA and the like, alone or with a trimming such as `(loss)`, `%`, `margin`, `Adjusted` or `before tax`. A computed line under any other name, such as `Net income attributable to shareholders`, is added in as an account, and a real account whose whole name is one of those words is left out unless it has a type. The page lists every row it left out.
+- A row with a type is never left out as a computed line, so a typed `Net income` row is counted.
+- The message box shows the first six notes and folds the rest away; the fold opens on a click.
+- In print, the commentary and the notes can split across two pages.
 
 - A lone dash in a number cell is read as zero, the way an accounting format prints zero.
 - The walk's check line can differ from the chart labels in the last digit, because each figure is rounded on its own.
@@ -53,6 +59,11 @@ Last updated: 2026-12-04
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
+### 2026-12-04 — Claude — Second review and third fix round
+- A second independent review of the two fix rounds found no calculation error and 12 other issues, now fixed with tests: a number too large to hold and a number with a sign on both sides are refused; a typed account whose name starts like a computed line is kept; Budget, Plan or Prior year is the base whatever the column order; the walk's commentary counts an Unexplained step and says "partly offset" only when that holds; a second start or end row is reported, not taken; the roll-up into Other is never named as a driver; the export guard covers control and zero-width characters before a formula sign; the earned value check line states cost variance with the tile's sign; an explanation is cleared when a line's type changes.
+- Every note can now be read: the two standing notices come first, six notes show, and the rest sit in a fold.
+- The main session's check of that round caught one regression and fixed it: a computed line keeps being left out when its name carries a trimming, such as `Net income (loss)` or `Gross margin %`.
+
 ### 2026-12-04 — Claude — Review, two fix rounds and local commit
 - Ran an independent review and fixed its findings. Results that could mislead: the Unexplained step and check line, earned value chart labels, the account flux column header, stale explanations cleared when a number changes, a type and `favorable_when` conflict stops the load, and Other is never named as the largest driver. Input: a comma only as a thousands separator, two negative markers refused, Forecast columns, row and column named in warnings. Export: drill-down rows left out of the driver export, small prices keep their decimals.
 - The chart now draws at a fallback width inside a frame that has no size yet, so an embedded copy is never empty.
