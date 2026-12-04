@@ -8,7 +8,7 @@ Last updated: 2026-12-04
 - Each type gives a headline slab with six tiles, an SVG waterfall, a driver table with drill-down, commentary built only from the numbers and the typed explanations, and a check line showing the residual. Exports are PNG at 2x, SVG, copy image, CSV, tab-separated copy and print.
 - `tests/bridge.test.js` holds 57 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
 - Every sample is invented: Northwind Components, Tamarack Instruments and the Dunlin-2 program.
-- The folder is a local git repository on `main` with no remote. Nothing has been pushed or published. Publication (a public GitHub repository, GitHub Pages and a card on resonance-ventures.com) waits for the owner's approval.
+- Bridge is public. The source is at https://github.com/ashinde8513/bridge, and GitHub Pages serves `main` at https://ashinde8513.github.io/bridge/. The portfolio site resonance-ventures.com lists it with a card.
 - A private demo copy of the page is kept outside this repository. It is the same file with the Content-Security-Policy line removed, because its host sets its own.
 
 ## Validation (2026-12-04)
@@ -22,7 +22,8 @@ Last updated: 2026-12-04
 - Exports were checked under the Content-Security-Policy with the download and clipboard calls stubbed: the PNG is 2000 by 1200 with a valid signature, the SVG is 1000 by 600, and the tables come out as numbers.
 - Offline check on the current build: opened from `file://` in headless Chrome with name resolution blocked, the page renders, the chart is drawn and nothing is logged.
 - Print check on the current build: printed to PDF from headless Chrome (3 pages). The text holds no NaN or undefined and no buttons.
-- Not verified: a real file download and a real clipboard write in a desktop browser; an exported file opened in Excel; Safari and Firefox; the real print dialog; a double-click from Finder; the private demo copy inside its host's viewer; the workflow on GitHub, which has never run; a screen reader pass; chart redraw on a live window resize.
+- Published copy: the `test` workflow passed on GitHub on the first published commit (57 of 57 tests). The hosted page is byte-identical to `index.html` here. It was opened in a browser at its public address: all four samples rendered with their charts and nothing was logged.
+- Not verified: a real file download and a real clipboard write in a desktop browser; an exported file opened in Excel; Safari and Firefox; the real print dialog; a double-click from Finder; the private demo copy inside its host's viewer; a screen reader pass; chart redraw on a live window resize.
 
 ## Decisions that differ from the build spec
 - The account flux bridge keeps the largest steps (8 by default) and every line over the thresholds. The spec asked for the material lines only, but that hid a $750K revenue beat inside Other.
@@ -57,10 +58,9 @@ Last updated: 2026-12-04
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. The owner decides on publication. On approval: create the public repository `ashinde8513/bridge`, push `main`, confirm the `test` workflow passes on GitHub, turn on GitHub Pages for `main`, open the live page and check that each sample renders with no console errors, then add the Bridge card to resonance-ventures.com.
-2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome.
-3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
-4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
+1. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
+2. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
+3. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
@@ -68,6 +68,7 @@ Last updated: 2026-12-04
 - A second independent review of the two fix rounds found no calculation error and 12 other issues, now fixed with tests: a number too large to hold and a number with a sign on both sides are refused; a typed account whose name starts like a computed line is kept; Budget, Plan or Prior year is the base whatever the column order; the walk's commentary counts an Unexplained step and says "partly offset" only when that holds; a second start or end row is reported, not taken; the roll-up into Other is never named as a driver; the export guard covers control and zero-width characters before a formula sign; the earned value check line states cost variance with the tile's sign; an explanation is cleared when a line's type changes.
 - Every note can now be read: the two standing notices come first, six notes show, and the rest sit in a fold.
 - A third review of that round found 6 issues, fixed with tests: a computed line in account flux is left out whatever its type and whatever decoration its name carries, a name that only starts like one stays in when its type says revenue or expense, the commentary states the roll-up's net when it outweighs every named driver, and a zero-width character inside exported text no longer becomes a space.
+- Published the same day: the repository is public, the `test` workflow passed on GitHub and GitHub Pages serves the page. The card on resonance-ventures.com links to it.
 
 ### 2026-12-04 — Claude — Review, two fix rounds and local commit
 - Ran an independent review and fixed its findings. Results that could mislead: the Unexplained step and check line, earned value chart labels, the account flux column header, stale explanations cleared when a number changes, a type and `favorable_when` conflict stops the load, and Other is never named as the largest driver. Input: a comma only as a thousands separator, two negative markers refused, Forecast columns, row and column named in warnings. Export: drill-down rows left out of the driver export, small prices keep their decimals.

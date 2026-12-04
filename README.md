@@ -13,7 +13,9 @@ There is no build step, no dependency, no account and no network request.
 
 ## Run it
 
-Open `index.html` in a browser. It works from a double-click (`file://`), from any static host, and with the network disconnected.
+To try it without installing anything, open the hosted page at https://ashinde8513.github.io/bridge/. GitHub Pages serves it from this repository's `main` branch, and it opens with an invented sample. Read [Using this with work data](#using-this-with-work-data) before you paste anything of your own.
+
+To run your own copy, open `index.html` in a browser. It works from a double-click (`file://`), from any static host, and with the network disconnected.
 
 1. Pick the bridge type.
 2. Copy the cells in Excel and paste them into the data box, or drop a CSV file on it. The first row is the header.
