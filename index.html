@@ -350,10 +350,12 @@ function mapHeaders(mode, headers) {
 }
 
 const TOTAL_ROW = /^(grand\s*)?(sub\s*)?totals?\b/i;
-// The whole cell must be a computed line's name, alone or with the usual trimmings: "(loss)", "/ loss", "%", "margin", "Adjusted", "before tax", a colon.
-// So "Net income (loss)" and "Gross margin %" are left out, and "Net income tax" and "Contribution to 401k" stay in.
-const COMPUTED_ROW = /^(adjusted\s+)?(gross\s+(profit|margin)|operating\s+(income|profit|result|loss)|net\s+(income|profit|loss)|ebit(da)?|contribution(\s+margin)?)(\s+loss)?(\s+margin)?(\s+(before|after)\s+(income\s+)?tax(es)?)?$/i;
-const isComputed = name => COMPUTED_ROW.test(String(name).replace(/\(\s*(loss(es)?|profit|income|adjusted|adj\.?|unaudited|%)\s*\)|[%:\/]/gi, ' ').replace(/\s+/g, ' ').trim());
+// A computed line is left out of account flux, typed or not: kept, it doubles the result without a word, while a row left out is named on the page.
+// Decorations do not save it: brackets, "$", "%", " - Total", "margin", "Adjusted", "before tax", "attributable to ...".
+// A name that only starts like one ("Net income tax") is left out too, unless its type says revenue or expense: then it is a real account.
+const COMPUTED_ROW = /^(adjusted\s+)?(gross\s+(profit|margin)|operating\s+(income|profit|results?|loss)|net\s+(income|profit|loss)|ebit(da)?|contribution(\s+margin)?)(\s+loss)?(\s+margin)?(\s+totals?)?(\s+(before|after|less|attributable\s+to)\b.*)?$/i;
+const COMPUTED_START = /^(adjusted\s+)?(gross\s+(profit|margin)|operating\s+(income|profit|results?|loss)|net\s+(income|profit|loss)|ebit(da)?|contribution\s+margin)\b/i;
+const isComputed = (name, typed) => { const b = String(name).replace(/\([^)]*\)/g, ' ').replace(/\s[-–—]\s.*$/, ' ').replace(/[%$:\/]/g, ' ').replace(/\s+/g, ' ').trim(); return COMPUTED_ROW.test(b) || !typed && COMPUTED_START.test(b); };
 // Whole words, expense words first, so "Cost of sales" is an expense and "Upkeep" is not "up". Direction words count only as the whole cell.
 const typeOf = v => {
   const n = norm(v), s = String(v == null ? '' : v).toLowerCase();
@@ -398,8 +400,7 @@ function read(mode, text) {
       continue;
     }
     if (cat === 'subtotal') { out.rows.push({line: r.line, kind: 'subtotal', label: name}); continue; }
-    // A computed line the user typed as revenue or expense is theirs to keep.
-    if (TOTAL_ROW.test(name) || (mode === 'flux' && isComputed(name) && !txt('type') && !txt('favorable_when'))) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out. Rename it if it is a driver.`}); continue; }
+    if (TOTAL_ROW.test(name) || (mode === 'flux' && isComputed(name, typeOf(txt('type')) || typeOf(txt('favorable_when'))))) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out. Rename it if it is a driver.`}); continue; }
     if (mode === 'pvm' || mode === 'ru') {
       const [qk, pk, ak] = mode === 'pvm' ? ['units', 'price', 'revenue'] : ['qty', 'rate', 'amount'];
       const side = s => {
@@ -656,10 +657,13 @@ function commentary(B, F, ctx) {
     } else {
       // An account is described by its own movement, so "higher Materials (+$880K)" cannot be read as a fall in cost.
       const li = s => s.own == null ? `${s.label} (${F.signed(s.amount)})` : `${s.own > 0 ? 'higher' : 'lower'} ${s.label} (${F.signed(s.own)})`, top = named(same).slice(0, 3), off = named(opp).slice(0, 2);
+      // The roll-up is not a driver, but when it outweighs every named one the text says so: "main driver" would be false, and with no named driver the next sentence would refer to nothing.
+      const roll = same.find(s => s.key === 'other'), lead = !!roll && (!top.length || Math.abs(roll.amount) > Math.abs(top[0].amount));
       if (flat) offset(li);
       else {
-        if (top.length) out.push(`The main driver${top.length > 1 ? 's were' : ' was'} ${joinAnd(top.map(li))}.`);
-        if (off.length) out.push(`${cap(joinAnd(off.map(li)))} ${against(off, top)}.`);
+        if (top.length) out.push(`The ${lead ? 'largest single' : 'main'} driver${top.length > 1 ? 's were' : ' was'} ${joinAnd(top.map(li))}.`);
+        if (lead) out.push(`${roll.label} nets to ${F.signed(roll.amount)}.`);
+        if (off.length) out.push(`${cap(joinAnd(off.map(li)))} ${against(off, top.length ? top : roll ? [roll] : [])}.`);
       }
     }
   }
@@ -686,7 +690,7 @@ function commentary(B, F, ctx) {
 // character could start a formula in Excel gets an apostrophe. A plain negative number in text form is not a formula.
 const safeCell = v => {
   if (typeof v === 'number') return String(Math.round(v * 100) / 100);
-  const s = String(v == null ? '' : v).replace(/[\x00-\x1f\x7f\uFEFF\u200B]+/g, ' '), t = s.trim();
+  const s = String(v == null ? '' : v).replace(/[\uFEFF\u200B]+/g, '').replace(/[\x00-\x1f\x7f]+/g, ' '), t = s.trim();   // zero-width characters go, so text keeps its look
   return (/^[=+\-@]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t) ? "'" : '') + s;
 };
 const toTSV = rows => rows.map(r => r.map(safeCell).join('\t')).join('\n');

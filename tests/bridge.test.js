@@ -427,7 +427,9 @@ test('exports guard against formula injection and keep numbers as numbers', () =
   assert.equal(C.safeCell(-1234.567), '-1234.57');
   assert.equal(C.safeCell('Line\tone\ntwo'), 'Line one two');
   assert.equal(C.safeCell(null), '');
-  for (const hidden of ['\v', '\f', '\uFEFF', '\u200B', '\x00', '\x1f', ' ']) assert.equal(C.safeCell(hidden + '=1+1'), "' =1+1", JSON.stringify(hidden)); // a formula behind an invisible character
+  for (const hidden of ['\v', '\f', '\x00', '\x1f', ' ']) assert.equal(C.safeCell(hidden + '=1+1'), "' =1+1", JSON.stringify(hidden)); // a formula behind an invisible character
+  for (const zero of ['\uFEFF', '\u200B']) assert.equal(C.safeCell(zero + '=1+1'), "'=1+1", JSON.stringify(zero));   // a zero-width character is removed, then the formula is guarded
+  assert.deepEqual([C.safeCell('ok\u200Btext'), C.safeCell('a\tb')], ['oktext', 'a b']);   // inside text a zero-width character leaves no gap; a tab becomes a space
   assert.equal(C.safeCell(' -5'), ' -5');
   assert.equal(C.toTSV([['a', 1], ['=b', -2]]), "a\t1\n'=b\t-2");
   assert.equal(C.toCSV([['Bolt, large', 'say "hi"'], ['=x', 3]]), '"Bolt, large","say ""hi"""\n\'=x,3');
@@ -647,21 +649,35 @@ test('standing notices come first, and the message box folds the rest away witho
   assert.ok(box.innerHTML.includes('And 1 more note.'));
 });
 
-test('account flux leaves out a computed line only when the whole name matches and no type is given', () => {
+test('account flux leaves out a computed line whatever its type, and keeps a typed account that only starts like one', () => {
   const typed = C.read('flux', 'account,type,budget,actual\nContribution to 401k,expense,10,12\nNet income tax,expense,5,6\nOperating loss reserve,expense,1,2\nNet income,revenue,100,120\n');
-  assert.deepEqual([typed.rows.length, typed.warnings.length, typed.errors.length], [4, 0, 0]);
+  assert.deepEqual([typed.rows.map(r => r.account), typed.warnings.length, typed.errors.length], [['Contribution to 401k', 'Net income tax', 'Operating loss reserve'], 1, 0]);
+  // With no type to say otherwise, a name that starts like a computed line goes too, and the page names it.
   const bare = C.read('flux', 'account,budget,actual\nSales,100,120\nNet income,40,50\nNet income tax,5,6\n');
-  assert.deepEqual(bare.rows.map(r => r.account), ['Sales', 'Net income tax']);
-  assert.ok(bare.warnings.some(w => w.row === 3 && w.msg.startsWith('“Net income” looks like a total')));
+  assert.deepEqual(bare.rows.map(r => r.account), ['Sales']);
+  assert.ok(bare.warnings.some(w => w.row === 3 && w.msg.startsWith('“Net income” looks like a total')) && bare.warnings.some(w => w.row === 4 && w.msg.startsWith('“Net income tax” looks like a total')));
+  // An export with a type on every row: the computed lines go whether their type is known ("Income") or not ("Subtotal"), and the load is not refused.
+  // Sales 1,000 to 1,100, COGS 400 to 450, Rent 100 flat: the result moves from 500 to 550. Kept, Gross Profit and Net Income would make it 1,600 to 1,750.
+  for (const [t1, t2] of [['Subtotal', 'Calculated'], ['Income', 'Revenue']]) {
+    const r = C.read('flux', `Account,Type,Budget,Actual\nSales,Revenue,1000,1100\nCOGS,Expense,400,450\nGross Profit,${t1},600,650\nRent,Expense,100,100\nNet Income,${t2},500,550\n`);
+    assert.deepEqual([r.errors, r.rows.map(x => x.account)], [[], ['Sales', 'COGS', 'Rent']], t1);
+    const B = C.bridge(C.flux(r.rows, {}), {});
+    assert.deepEqual([B.start, B.end], [500, 550], t1);
+  }
 });
 
-test('account flux leaves out a computed line that carries the usual trimmings, and keeps a real account that starts the same way', () => {
-  const out = ['Net income (loss)', 'Operating income / (loss)', 'Net income/loss', 'Net (loss) income', 'Gross margin %', 'Gross margin (%)', 'Gross profit margin', 'Net income before tax', 'Net profit after taxes', 'EBITDA (adjusted)', 'Adjusted EBITDA', 'EBITDA margin', 'Net income:', 'NET INCOME', '  Operating result  '];
-  const keep = ['Net income tax', 'Contribution to 401k', 'Contribution (401k match)', 'Contribution income', 'Operating loss reserve', 'Gross margin adjustments', 'Operating income taxes', 'Net sales', 'Contributions'];
+test('account flux leaves out a computed line that carries a decoration, and keeps a real account', () => {
+  const out = ['Net income (loss)', 'Operating income / (loss)', 'Net income/loss', 'Net (loss) income', 'Gross margin %', 'Gross margin (%)', 'Gross profit margin', 'Net income before tax', 'Net profit after taxes', 'EBITDA (adjusted)', 'Adjusted EBITDA', 'EBITDA margin', 'Net income:', 'NET INCOME', '  Operating result  ',
+    'Gross Profit $', 'Operating Income (EBIT)', 'Net Income - GAAP', 'Operating Income (USD)', 'EBIT (Operating Income)', 'Operating income before D&A', 'Net income attributable to common', 'Operating Income (Loss) Total', 'Net Income - Total', 'Gross Profit (GAAP)', 'EBITDA less capex', 'Contribution Margin - Total'];
+  const keep = ['Contribution to 401k', 'Contribution income', 'Net sales', 'Contributions', 'Gross receipts', 'Operating lease expense'];
   const r = C.read('flux', 'account,budget,actual\nSales,100,120\n' + [...out, ...keep].map(n => `"${n}",10,12`).join('\n') + '\n');
   assert.deepEqual(r.errors, []);
   assert.deepEqual(r.rows.map(x => x.account), ['Sales', ...keep]);
   assert.equal(r.warnings.filter(w => w.msg.includes('looks like a total')).length, out.length);
+  // With a type of revenue or expense, a name that only starts like a computed line is a real account. A decorated computed line still goes.
+  const typed = ['Net income tax', 'Operating loss reserve', 'Gross margin adjustments', 'Operating income taxes', 'Net loss carryforward expense'];
+  const t = C.read('flux', 'account,type,budget,actual\nSales,revenue,100,120\n' + typed.map(n => `"${n}",expense,10,12`).join('\n') + '\n"Net income (loss)",revenue,90,108\n"Operating Income (EBIT)",income,90,108\n');
+  assert.deepEqual([t.errors, t.rows.map(x => x.account)], [[], ['Sales', ...typed]]);
 });
 
 test('an explicit budget column takes the base slot whatever the column order', () => {
@@ -677,7 +693,7 @@ test('walk: a second start or end row is reported and the first one stands', () 
   assert.deepEqual(rd.warnings, [{row: 4, msg: '“Open again” is a second start row, so it was left out.'}, {row: 6, msg: '“Close again” is a second end row, so it was left out.'}]);
 });
 
-test('walk commentary counts the unexplained step, and never names the roll-up', () => {
+test('walk commentary counts the unexplained step, and states the roll-up only as a net when it outweighs every named driver', () => {
   const A = {kind: 'step', label: 'A', amount: 100}, Bs = {kind: 'step', label: 'B', amount: -50}, F = C.formatter('$', 0, []);
   const say = (steps, end, o) => C.commentary(C.bridge(C.walk(1000, steps, end), {startLabel: 'Start', endLabel: 'End', ...o}), F, {subject: 'End', baseNoun: 'start'})[0];
   // 1,000 + 100 - 50 = 1,050 against an entered 800: the plug of -250 is the largest driver.
@@ -686,7 +702,14 @@ test('walk commentary counts the unexplained step, and never names the roll-up',
   assert.equal(say([{kind: 'step', label: 'Tiny', amount: 0.001}], null), 'End was $1,000, in line with start.');
   // X -900 against twenty steps of 41 to 60 (sum 1,010): end 1,110. The top 8 keep X and 60 down to 54; the three named drivers sum to 177, less than 900.
   const small = [{kind: 'step', label: 'X', amount: -900}, ...Array.from({length: 20}, (_, i) => ({kind: 'step', label: `S${i + 1}`, amount: 41 + i}))];
-  assert.equal(say(small, null), 'End was $1,110, $110 (11.0%) above start of $1,000, an unfavorable variance. The main drivers were S20 (+$60), S19 (+$59) and S18 (+$58). X (−$900) moved the other way.');
+  assert.equal(say(small, null), 'End was $1,110, $110 (11.0%) above start of $1,000, an unfavorable variance. The largest single drivers were S20 (+$60), S19 (+$59) and S18 (+$58). Other (13 items) nets to +$611. X (−$900) moved the other way.');
+  // Start 1,000, D0 -500, D1 -400 and ten steps of +100: end 1,100. With two steps kept every rise sits in the roll-up, so its net is stated and the falls have something to refer to.
+  const rolled = [{kind: 'step', label: 'D0', amount: -500}, {kind: 'step', label: 'D1', amount: -400}, ...Array.from({length: 10}, (_, i) => ({kind: 'step', label: `P${i}`, amount: 100}))];
+  assert.equal(say(rolled, null, {topN: 2}), 'End was $1,100, $100 (10.0%) above start of $1,000, an unfavorable variance. Other (10 items) nets to +$1,000. D0 (−$500) and D1 (−$400) partly offset that.');
+  // Thirteen steps, three kept: D7 +601 is the largest rise, but the ten rolled up net to +2,077, so D7 is not called the main driver.
+  const mixed = [548, -343, 382, 257, -784, 516, 358, 601, -533, 88, 396, -665, 408].map((amount, i) => ({kind: 'step', label: `D${i}`, amount}));
+  assert.equal(C.commentary(C.bridge(C.walk(1965, mixed, null), {startLabel: 'Start', endLabel: 'End', topN: 3}), F, {subject: 'End', baseNoun: 'start'})[0],
+    'End was $3,194, $1,229 (62.5%) above start of $1,965, an unfavorable variance. The largest single driver was D7 (+$601). Other (10 items) nets to +$2,077. D4 (−$784) and D11 (−$665) moved the other way.');
   // Big 500 and eleven steps of 35: with three steps kept, nine roll up to 315 and must not be named.
   const many = [{kind: 'step', label: 'Big', amount: 500}, ...Array.from({length: 11}, (_, i) => ({kind: 'step', label: `S${i + 1}`, amount: 35}))];
   assert.equal(say(many, null, {topN: 3}), 'End was $1,885, $885 (88.5%) above start of $1,000, an unfavorable variance. The main drivers were Big (+$500), S1 (+$35) and S2 (+$35).');
