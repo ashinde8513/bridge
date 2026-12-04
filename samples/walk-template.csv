@@ -1,0 +1,5 @@
+label,amount,category
+Starting value,1000000,start
+Driver A,50000,
+Driver B,-20000,
+Ending value,1030000,end

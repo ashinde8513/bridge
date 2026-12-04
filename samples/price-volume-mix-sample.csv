@@ -1,0 +1,9 @@
+item,group,plan_units,plan_price,actual_units,actual_price,plan_unit_cost,actual_unit_cost
+Servo actuator SA-100,Actuators,12000,1150,11400,1180,760,790
+Servo actuator SA-300,Actuators,6000,2400,7900,2450,1480,1500
+Gearbox G2,Drives,9000,820,9300,800,560,575
+Controller C7,Electronics,15000,310,16200,315,190,188
+Sensor pack SP-4,Electronics,22000,145,21000,150,82,85
+Harness kit HK-2,Electronics,30000,62,33500,60,41,42
+Legacy motor M-1,Drives,4000,540,0,,410,
+Encoder E9,Electronics,0,,5200,410,,265

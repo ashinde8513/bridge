@@ -1,0 +1,15 @@
+account,group,type,budget,actual
+Product revenue,Revenue,revenue,18400000,19150000
+Service revenue,Revenue,revenue,3200000,3050000
+Materials,Cost of sales,expense,7900000,8780000
+Direct labor,Cost of sales,expense,2650000,2700000
+Freight,Cost of sales,expense,410000,520000
+Salaries and benefits,Operating expenses,expense,4100000,4180000
+Sales commissions,Operating expenses,expense,640000,700000
+Marketing,Operating expenses,expense,520000,455000
+Travel,Operating expenses,expense,180000,215000
+Software and subscriptions,Operating expenses,expense,260000,268000
+Rent and facilities,Operating expenses,expense,450000,450000
+Professional fees,Operating expenses,expense,150000,190000
+Depreciation,Operating expenses,expense,380000,385000
+Other operating expense,Operating expenses,expense,95000,110000

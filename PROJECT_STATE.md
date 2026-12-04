@@ -1,0 +1,62 @@
+# PROJECT STATE — bridge
+
+Last updated: 2026-12-04
+
+## Current status
+- Bridge is one self-contained page, `index.html`, with no build step, no dependency and no network request. It turns two columns of numbers into a waterfall chart, a driver table and commentary.
+- It has four bridge types: Price · Volume · Mix (revenue or gross margin), Rate · Usage (with the earned value cost-variance convention), Account flux (materiality thresholds and typed explanations) and Walk (with an Unexplained step when the entered end does not tie).
+- Each type gives a headline slab with six tiles, an SVG waterfall, a driver table with drill-down, commentary built only from the numbers and the typed explanations, and a check line showing the residual. Exports are PNG at 2x, SVG, copy image, CSV, tab-separated copy and print.
+- `tests/bridge.test.js` holds 48 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
+- Every sample is invented: Northwind Components, Tamarack Instruments and the Dunlin-2 program.
+- The folder is a local git repository on `main` with no remote. Nothing has been pushed or published. Publication (a public GitHub repository, GitHub Pages and a card on resonance-ventures.com) waits for Arya's approval.
+- A private demo copy of the page exists as a Claude artifact, visible to Arya only. It is the same file with the Content-Security-Policy line removed, because the artifact host sets its own.
+
+## Validation (2026-12-04)
+- `node --test` from the repository root: 48 tests, 48 pass, 0 fail. Expected values in the tests are worked out by hand.
+- Independent code review of the first build. The four calculations matched a separate implementation in 20,000 random cases per type, and 30,000 random pastes produced no exception and no NaN. The review's findings were fixed in two rounds (wording that could mislead, number parsing, stale explanations, export contents, accessibility and weaker tests). The two fix rounds were checked by the main session with its own hand-worked inputs, not by a second independent review.
+- Hand check after the last round: a two-item price, volume and mix case (volume 0, mix −10, price +30, total +20) and the four samples tie to the cent.
+- Embedded-frame check: the page rendered in 14 of 14 sandboxed frames that allow scripts only, at 280, 300, 700 and 900 pixels and in two hidden frames, with downloads and printing hidden and copy offered instead. A frame with no width yet gets the chart at a 320-pixel fallback, and the real width is tried again for 15 seconds.
+- Browser checks from a local server: no console errors; all four samples render; a modified paste rebuilds the analysis; a broken cell and missing columns show the row, the column and the fix; no page-level horizontal scroll at 1280, 375 and 320 pixels; light and dark schemes.
+- Exports were checked under the Content-Security-Policy with the download and clipboard calls stubbed: the PNG is 2000 by 1200 with a valid signature, the SVG is 1000 by 600, and the tables come out as numbers.
+- `file://` in headless Chrome with name resolution blocked, on the first build: the page renders, the chart is drawn and nothing is logged.
+- Not verified: a real file download and a real clipboard write in a desktop browser; Safari and Firefox; print output after the two fix rounds; `file://` after the two fix rounds; the page inside the real artifact viewer; the workflow on GitHub, which has never run; a screen reader pass; chart redraw on a live window resize.
+
+## Decisions that differ from the build spec
+- The account flux bridge keeps the largest steps (8 by default) and every line over the thresholds. The spec asked for the material lines only, but that hid a $750K revenue beat inside Other.
+- The headline is one sentence, and the top drivers sit on their own line under it.
+- In the earned value convention the chart walks from earned value up to actual cost, while the tiles, tables and commentary state cost variance with positive as favorable. A Cost variance row ties the two.
+- When every level sits far from zero the scale is cut, the first and last bars carry a break mark, and a note says so.
+- The chart draws upright bars only when each bar has at least 84 pixels. Below that it draws rows, so the 10-step and 11-step samples are rows on a normal laptop pane and upright in the 1000-pixel export.
+- A truncated label gets its full text from the chart's own tooltip and from the table, not from a native title.
+- Percent columns export as percent numbers (4.08 for 4.08%), because a two-decimal fraction lost precision.
+- Semicolon-separated files are refused with a hint, since decimal commas could be misread silently.
+- On a phone the settings start folded and the main button floats at the bottom of the screen.
+- Inside a frame (an artifact) the download and print buttons are hidden and Copy SVG code is offered instead.
+- No web font is loaded, because the page may not make network requests. Manrope is used where it is installed.
+
+## Known limits
+- No currency effect is separated, and there is no three-way split: the joint term sits in price and in rate.
+- The `group` column gives subtotals in account flux only. The other types read it and ignore it.
+- Excel workbooks and semicolon-separated files are not read.
+- Long tables have no search box.
+- Copy image depends on the browser allowing an image on the clipboard.
+
+- A lone dash in a number cell is read as zero, the way an accounting format prints zero.
+- The walk's check line can differ from the chart labels in the last digit, because each figure is rounded on its own.
+- The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
+
+## Exact next step
+1. Arya decides on publication. On approval: create the public repository `ashinde8513/bridge`, push `main`, confirm the `test` workflow passes on GitHub, turn on GitHub Pages for `main`, open the live page and check that each sample renders with no console errors, then add the Bridge card to resonance-ventures.com.
+2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome.
+3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
+4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
+
+## Recent sessions
+<!-- SESSIONS:newest-first -->
+### 2026-12-04 — Claude — Review, two fix rounds and local commit
+- Ran an independent review and fixed its findings. Results that could mislead: the Unexplained step and check line, earned value chart labels, the account flux column header, stale explanations cleared when a number changes, a type and `favorable_when` conflict stops the load, and Other is never named as the largest driver. Input: a comma only as a thousands separator, two negative markers refused, Forecast columns, row and column named in warnings. Export: drill-down rows left out of the driver export, small prices keep their decimals.
+- The chart now draws at a fallback width inside a frame that has no size yet, so an embedded copy is never empty.
+- Renamed two sample names that could be read as a real program or product. All samples are invented.
+
+### 2026-12-04 — Claude — Initial build
+- Built the page, the first 28 tests, the samples and templates, the README, the license, the workflow and this file.

@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Bridge variance analysis</title>
+<style>
+/* VOICE work: an FP&A analyst's month-end desk, held to a financial paper's graphics standard
+   IDEA the bridge slide from a board deck, built in the time it takes to paste two columns
+   PICTURE one waterfall from base to actual: ink totals, thin floating steps, favorable and unfavorable marked by colour, sign, arrow and letter
+   COLOUR white, ink #101418, one violet slab #d8ccff behind the headline, teal-green favorable, red unfavorable, slate
+   TYPE Manrope 800 + Manrope where installed, system UI otherwise; no font is loaded
+   LAYOUT top bar with four bridge types; settings row; headline slab left + waterfall right; commentary beside drivers; detail table; your data; method. Stacks under 900px */
+:root{--bg:#fff;--ink:#101418;--slate:#56606c;--rule:#e3e6ea;--panel:#f6f7f9;--slab:#d8ccff;--slabink:#101418;--red:#c9302c;--amber:#9a6200;--green:#12805c;--redwash:#fbe7e6;--violet:#6f56d9}
+@supports (color:light-dark(#000,#fff)){:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#d8ccff,#bfb0f0);--red:light-dark(#c9302c,#ea6350);--amber:light-dark(#9a6200,#e2a83a);--green:light-dark(#12805c,#2fa58f);--redwash:light-dark(#fbe7e6,#3a1f1f);--violet:light-dark(#6f56d9,#bfb0f0)}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.tight{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.1;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:22px;font-weight:800;margin-bottom:12px}
+h3{font-size:15px;font-weight:800}
+p{margin:0}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.vh{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.top{border-bottom:1px solid var(--rule);padding-block:14px}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.mark{font-weight:800;font-size:20px;letter-spacing:-.02em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mark small{font-weight:500;font-size:14px;color:var(--slate);letter-spacing:0}
+.acts{margin-left:auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.priv{font-size:13px;color:var(--slate);display:flex;gap:6px;align-items:center}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{background:var(--panel)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary:hover{background:var(--ink);opacity:.88}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px}
+.tabs button{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);font-weight:700;font-size:15px;cursor:pointer}
+.tabs button:hover{background:var(--panel)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.set{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:flex-end}
+#setd>summary{display:none;min-height:44px;align-items:center;gap:10px;font-weight:700;cursor:pointer}
+#setd>summary::-webkit-details-marker{display:none}
+#setd>summary::before{content:"";border-left:6px solid var(--slate);border-top:5px solid transparent;border-bottom:5px solid transparent;transition:transform .15s}
+#setd[open]>summary::before{transform:rotate(90deg)}
+#setd[open]>summary{margin-bottom:8px}
+.f{display:flex;flex-direction:column;gap:6px}
+.f>label,.f>.lab,.inp>label,.walkf label{font-size:13px;font-weight:500;color:var(--slate)}
+.f input:not([type=radio]):not([type=checkbox]),.f select,textarea,.walkf input{padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);min-height:44px;font-size:16px}
+.pair{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--slate)}
+.pair input{width:9.5em}
+.pair input.n{width:6.5em}
+#topn{width:5.5em}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--panel)}
+.seg label{position:relative;display:flex;flex:1 1 auto}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg span{min-height:44px;padding:8px 14px;display:flex;align-items:center;font-size:15px;font-weight:700;width:100%}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg input:focus-visible+span{outline:2px solid var(--ink);outline-offset:-4px}
+.seg input:checked:focus-visible+span{outline-color:var(--bg)}
+.seg input:disabled+span{opacity:.45}
+.seg input:disabled{cursor:not-allowed}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px;font-weight:500;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:stretch}
+.slab{background:var(--slab);color:var(--slabink);border-radius:16px;padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:16px}
+.slab .who{font-size:14px;font-weight:700;opacity:.75}
+.slab h1{font-size:clamp(28px,3.4vw,42px);font-weight:800}
+.slab .lead{font-size:16px;font-weight:500}
+.tone{display:inline-flex;align-self:flex-start;gap:8px;align-items:center;font-weight:800;font-size:15px;background:rgba(255,255,255,.55);padding:6px 12px;border-radius:999px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:auto}
+.kpi{background:rgba(255,255,255,.55);border-radius:10px;padding:10px 12px}
+.kpi>span{display:block;font-size:13px;font-weight:500}
+.kpi b{display:block;font-size:26px;font-weight:800;line-height:1.2;white-space:nowrap}
+.kpi i{display:block;font-style:normal;font-size:13px;overflow-wrap:anywhere}
+.up{color:#14562f}.dn{color:#8f1d1a}
+.pane{border:1px solid var(--rule);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.sub{font-size:13px;color:var(--slate)}
+.nw{white-space:nowrap}
+.fig{position:relative}
+.fig>svg{display:block;width:100%;height:auto;overflow:visible}
+.tip{position:absolute;z-index:3;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.35;max-width:240px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.tip b{display:block;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.check{font-size:13px;color:var(--slate);display:flex;gap:8px;align-items:baseline}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+.cmt{display:grid;gap:10px;max-width:65ch;font-size:17px}
+.note{font-size:13px;color:var(--slate);margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle}
+th:first-child,td:first-child,th.l,td.l{text-align:left}
+td:first-child{white-space:normal;min-width:10em}
+th{font-weight:700;color:var(--slate);font-size:13px}
+.scroll{overflow-x:auto}
+.scroll th:first-child,.scroll td:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
+tr.tot td{font-weight:800}
+tr.kid td{color:var(--slate);font-size:13px}
+tr.kid td:first-child{padding-left:28px}
+td:has(.exp),td:has(.link){padding-block:0}
+td:has(.why){padding-block:4px}
+.exp{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;font-weight:700;min-height:44px;min-width:44px}
+.exp:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.exp::before{content:"";border-left:6px solid var(--slate);border-top:5px solid transparent;border-bottom:5px solid transparent;transition:transform .15s}
+.exp[aria-expanded=true]::before{transform:rotate(90deg)}
+.link{all:unset;cursor:pointer;text-decoration:underline;font-weight:700;display:inline-flex;align-items:center;min-height:44px}
+.link:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.st{display:inline-flex;gap:6px;align-items:center}
+.st i{font-style:normal;font-weight:800}.st i.n{font-size:.7em}
+.g{color:var(--green)}.r{color:var(--red)}.n{color:var(--slate)}
+.pill{display:inline-block;font-size:12px;font-weight:800;border:1px solid var(--amber);color:var(--amber);border-radius:999px;padding:1px 8px;margin-left:6px}
+::placeholder{color:var(--slate);opacity:1}
+td input.why{width:100%;min-width:15em;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);font-size:14px;min-height:44px;text-align:left}
+.msg{border:1px solid var(--rule);border-left:4px solid var(--amber);border-radius:10px;padding:10px 14px;font-size:14px;display:grid;gap:4px;margin-top:10px}
+.msg.bad{border-left-color:var(--red);background:var(--redwash)}
+.msg.ok{border-left-color:var(--green)}
+.msg ul,.err ul{margin:0;padding-left:20px;display:grid;gap:4px}
+.err{border:1px solid var(--rule);border-left:6px solid var(--red);border-radius:14px;padding:clamp(16px,3vw,28px);display:grid;gap:12px}
+.err h1{font-size:clamp(24px,3vw,34px);font-weight:800}
+.data{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:32px}
+.help{display:grid;gap:12px;align-content:start}
+.cols{margin:0;display:grid;gap:10px;font-size:14px}
+.cols dt{font:800 13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cols dd{margin:0;color:var(--slate)}
+.inp>label{display:block;margin-bottom:6px}
+textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow:auto;resize:vertical;tab-size:14}
+.inp.over textarea{outline:2px dashed var(--ink);outline-offset:2px}
+.walkf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-bottom:16px}
+.walkf label{display:block;margin-bottom:6px}
+.walkf input{width:100%}
+.method{color:var(--slate);font-size:14px;border-top:1px solid var(--rule)}
+.method .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:20px 32px}
+.method h3{color:var(--ink);margin-bottom:6px}
+.method p{margin:0 0 6px}
+[hidden]{display:none!important}
+@media(max-width:900px){.hero,.two,.data{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#setd>summary{display:flex}.set-band{padding-block:8px}.acts{margin-left:0;width:100%}.acts .btn{flex:1;justify-content:center}table{font-size:13px}th,td{padding:6px}textarea{font-size:16px}.kpi b{font-size:21px}.walkf{grid-template-columns:minmax(0,1fr)}.pair input{width:7em}.pair input.n{width:5.5em}.tabs button{flex:1 1 40%}.cmt{font-size:16px}}
+@media(max-width:360px){.kpi b{font-size:17px}.scroll th:first-child,.scroll td:first-child{min-width:88px;max-width:88px;white-space:normal;overflow-wrap:anywhere}}
+/* On a phone the main button floats in thumb reach; a very short window keeps it in the header. */
+@media(max-width:600px) and (min-height:480px){.acts .btn.primary{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}.atdata .acts .btn.primary{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.acts,.tabs,.set-band,#data,.tools,.tip,.exp::before{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child{min-width:7em}.exp,.link{min-height:0}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <div class="mark"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="3" y="15" width="7" height="13" rx="1.5" fill="var(--ink)"/><rect x="12.5" y="8" width="7" height="7" rx="1.5" fill="var(--violet)"/><rect x="22" y="4" width="7" height="24" rx="1.5" fill="var(--ink)"/></svg>Bridge <small>Variance bridges and commentary from two columns of numbers</small></div>
+  <div class="acts">
+    <span class="priv"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Runs in this tab. Nothing is uploaded.</span>
+    <button class="btn primary" type="button" data-act="go">Use your data</button>
+  </div>
+</div><div class="wrap"><div class="tabs" role="tablist" aria-label="Bridge type" id="tabs"></div></div></header>
+
+<main><div id="panel" role="tabpanel">
+<section class="band set-band" aria-label="Settings"><div class="wrap"><details id="setd" open><summary>Settings</summary><div class="set" id="set">
+  <div class="f" data-for="pvm ru flux"><label for="lb0">Compare</label><div class="pair"><input id="lb0" list="lb0s" autocomplete="off" placeholder="Plan"><span>with</span><input id="lb1" list="lb1s" autocomplete="off" placeholder="Actual" aria-label="Compared with"></div>
+    <datalist id="lb0s"><option value="Plan"><option value="Budget"><option value="Prior year"><option value="Forecast"><option value="Standard"><option value="Earned"></datalist>
+    <datalist id="lb1s"><option value="Actual"><option value="Current year"><option value="Forecast"></datalist></div>
+  <div class="f" data-for="pvm"><span class="lab" id="lMeasure">Measure</span><div class="seg" role="radiogroup" aria-labelledby="lMeasure"><label><input type="radio" name="measure" id="mRev" value="revenue"><span>Revenue</span></label><label><input type="radio" name="measure" id="mMar" value="margin" aria-describedby="marWhy"><span>Gross margin</span></label></div><p class="sub" id="marWhy" hidden>Gross margin needs a unit cost on every row that has units.</p></div>
+  <div class="f" data-for="pvm"><label class="chk" for="combine"><input type="checkbox" id="combine">Units are not comparable across items</label></div>
+  <div class="f" data-for="ru"><span class="lab" id="lConv">Variance convention</span><div class="seg" role="radiogroup" aria-labelledby="lConv"><label><input type="radio" name="conv" id="cStd" value="std"><span>Budget versus actual</span></label><label><input type="radio" name="conv" id="cEvm" value="evm"><span>Earned versus actual (earned value)</span></label></div></div>
+  <div class="f" data-for="flux"><label for="matA">Explain a line that moves more than</label><div class="pair"><input class="n" id="matA" inputmode="decimal" autocomplete="off" placeholder="50,000"><span>and</span><input class="n" id="matP" inputmode="decimal" autocomplete="off" placeholder="10" aria-label="Percent threshold"><span>%</span></div></div>
+  <div class="f" data-for="walk"><span class="lab" id="lDir">A higher number is</span><div class="seg" role="radiogroup" aria-labelledby="lDir"><label><input type="radio" name="dir" id="dFav" value="fav"><span>Favorable (profit, cash)</span></label><label><input type="radio" name="dir" id="dUnf" value="unf"><span>Unfavorable (cost, estimate at completion)</span></label></div></div>
+  <div class="f"><label for="unit">Units</label><select id="unit"><option value="auto">Auto</option><option value="$">$</option><option value="K">$ thousands</option><option value="M">$ millions</option><option value="n">No currency</option></select></div>
+  <div class="f"><label for="dec">Decimals</label><select id="dec"><option value="auto">Auto</option><option value="0">0</option><option value="1">1</option><option value="2">2</option></select></div>
+  <div class="f" data-for="flux walk"><label for="topn">Steps shown (3 to 20)</label><input id="topn" type="number" min="3" max="20" step="1" inputmode="numeric"></div>
+</div></details></div></section>
+
+<div id="out"></div>
+
+<section class="band" id="data"><div class="wrap">
+  <h2>Use your own numbers</h2>
+  <div class="data">
+    <div class="help">
+      <p>Copy the cells in Excel and paste them into the box, or drop a CSV file on it. The first row is the header. Nothing leaves this tab.</p>
+      <h3 id="colsTitle">Columns this bridge reads</h3>
+      <dl class="cols" id="cols"></dl>
+      <p class="note">Header names are matched loosely. “Plan units”, “units_plan” and “PY Units” all count as base units; “Actual” and “Current year” count as actual. Total rows are left out.</p>
+    </div>
+    <div class="inp" id="inp">
+      <div class="walkf" id="walkf" hidden>
+        <div><label for="wsl">Start label</label><input id="wsl" autocomplete="off" placeholder="Prior EAC"></div>
+        <div><label for="wsv">Start value</label><input id="wsv" inputmode="decimal" autocomplete="off" placeholder="48,200,000"></div>
+        <div><label for="wel">End label</label><input id="wel" autocomplete="off" placeholder="Current EAC"></div>
+        <div><label for="wev">End value (optional)</label><input id="wev" inputmode="decimal" autocomplete="off" placeholder="Leave blank to add up the drivers"></div>
+      </div>
+      <label for="txt" id="txtLab">Data</label>
+      <textarea id="txt" spellcheck="false" autocomplete="off"></textarea>
+      <div id="msgs" aria-live="polite"></div>
+      <div class="tools">
+        <button class="btn primary" type="button" data-act="build">Build the bridge</button>
+        <button class="btn" type="button" data-act="file">Choose a CSV file</button>
+        <input class="vh" type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" tabindex="-1" aria-hidden="true">
+        <button class="btn" type="button" data-act="sample">Load the sample</button>
+        <button class="btn" type="button" data-act="template">Load a template</button>
+        <button class="btn" type="button" data-act="dltemplate" data-dl>Download the template</button>
+      </div>
+    </div>
+  </div>
+</div></section>
+</div></main>
+
+<footer class="band method"><div class="wrap">
+  <h2 class="vh">Method</h2>
+  <div><h3>Price, volume and mix</h3><p>For items sold in both periods: volume = (actual units − base units) × base average price. Mix = Σ actual units × base price − total actual units × base average price. Price = Σ (actual price − base price) × actual units.</p><p>New items count their whole actual revenue and discontinued items their whole base revenue, so the effects add up to the change exactly. For gross margin, unit margin replaces price in volume and mix, and unit cost = −Σ (actual unit cost − base unit cost) × actual units is added.</p><p>Mix only means something when a unit of one item compares with a unit of another. If it does not, tick the box and each item gets one volume effect: (actual units − base units) × base price.</p></div>
+  <div><h3>Rate and usage</h3><p>Rate variance = (actual rate − base rate) × actual quantity. Usage variance = (actual quantity − base quantity) × base rate. Together they equal the change in cost. The joint term sits in the rate variance, which is the textbook convention.</p><p>In the earned value convention the base is earned hours at the budgeted rate and results are stated as cost variance (earned value − actual cost), so a positive number is favorable.</p></div>
+  <div><h3>Account flux and walks</h3><p>Change = actual − base. A revenue line is favorable when it rises, an expense line when it falls. A line needs an explanation when it moves by more than both thresholds; the defaults of $50,000 and 10% are placeholders for your own policy. The bridge runs from the base operating result (revenue − expense) to the actual one.</p><p>In a walk, end = start + the sum of the drivers. If you enter an end value that differs, the gap is shown as an Unexplained step. EAC in the sample walk is the estimate at completion: the forecast of total cost when the work is finished.</p></div>
+  <div><h3>Chart and rounding</h3><p>Account flux and walks show the largest steps, 8 unless you change it, plus every line over the explanation thresholds, and roll the rest into Other. Nothing is dropped: the check line under the chart confirms that the steps still sum to the total change.</p><p>When every level sits far from zero, the scale is cut so the steps can be seen, and the chart says so. Units follow the largest figure, millions from $10 million and thousands from $10,000, unless you pick one. Copied tables and downloads carry the amounts to the cent.</p></div>
+  <div><h3>Sources and limits</h3><p>The variance formulas are standard managerial accounting: see Horngren, Datar and Rajan, <i>Cost Accounting: A Managerial Emphasis</i>, on flexible-budget price and efficiency variances and on sales-mix and sales-quantity variances. Cost variance = BCWP − ACWP (budgeted cost of work performed, which is earned value, less actual cost of work performed) is the earned value definition used with EIA-748 systems.</p><p>No currency effect is separated. Commentary is built from the numbers and from what you type. It never guesses a cause. Check the figures before you send them.</p></div>
+  <div><h3>Your data stays here</h3><p>Runs entirely in this browser tab. Nothing is uploaded. The page has no code that sends data anywhere, and its Content-Security-Policy line blocks network requests.</p><p>To check, view the page source and read the policy near the top, or disconnect from the network and keep working. Data is held in memory only and is gone when you close the tab. Sample data is invented.</p></div>
+</div></footer>
+<div class="vh" id="live" aria-live="polite"></div>
+
+<script id="core">
+const BridgeCore = (() => {
+'use strict';
+const MINUS = '−';
+const z = v => v == null ? 0 : v;
+const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
+const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, '');
+const bySize = (a, b) => Math.abs(b.amount) - Math.abs(a.amount);
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const joinAnd = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
+
+// ---------- reading pasted text ----------
+// null = blank, NaN = present but not a number (the reader turns that into a row error).
+function parseNumber(v) {
+  // Dashes U+2012 to U+2015 and the minus sign U+2212 count as a hyphen; currency marks and spaces are dropped.
+  let s = String(v == null ? '' : v).replace(/[‒-―−]/g, '-').replace(/[$€£¥\s]/g, '');
+  if (s === '') return null;
+  if (s === '-') return 0; // Excel's accounting format shows zero as a dash
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); if (/^-|-%?$/.test(s)) return NaN; } // "(-5)" is negative twice: refused, not read as +5
+  const pct = s.endsWith('%');
+  if (pct) s = s.slice(0, -1);
+  if (s.endsWith('-')) { neg = !neg; s = s.slice(0, -1); }
+  if (s[0] === '-') { neg = !neg; s = s.slice(1); } else if (s[0] === '+') s = s.slice(1);
+  // A comma is a thousands separator only. "1,5" may be a decimal comma, so it is refused instead of read as 15.
+  if (s.includes(',')) { if (!/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) return NaN; s = s.replace(/,/g, ''); }
+  if (!/^(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return NaN;
+  const n = Number(s) * (pct ? 0.01 : 1);
+  return neg ? -n : n;
+}
+
+// CSV, or tab-separated text straight from Excel. Rows keep the line number the user sees.
+function parseTable(text) {
+  text = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1); // byte order mark from a saved CSV
+  const delim = (text.split('\n').find(l => l.trim() !== '') || '').includes('\t') ? '\t' : ',';
+  const rows = [];
+  let row = [], cell = '', quoted = false, line = 1, start = 1;
+  const endRow = () => {
+    row.push(cell); cell = '';
+    if (row.some(c => c.trim() !== '')) rows.push({line: start, cells: row.map(c => c.trim())});
+    row = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else { cell += ch; if (ch === '\n') line++; }
+    } else if (ch === '"' && cell.trim() === '') { cell = ''; quoted = true; }
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\n') { endRow(); line++; start = line; }
+    else cell += ch;
+  }
+  endRow();
+  return {delim, rows};
+}
+
+// Words that mark a column as the base period or the actual period, and the label each implies.
+const BASE = {prioryear: 'Prior year', lastyear: 'Prior year', previous: 'Prior year', baseline: null, budgeted: 'Budget', standard: 'Standard',
+  planned: 'Plan', budget: 'Budget', earned: 'Earned', prior: 'Prior year', plan: 'Plan', base: null, prev: 'Prior year', bcwp: 'Earned',
+  bud: 'Budget', std: 'Standard', py: 'Prior year', ly: 'Prior year'};
+const ACTUAL = {currentyear: 'Current year', thisyear: 'Current year', actuals: 'Actual', current: 'Current year', actual: 'Actual',
+  acwp: 'Actual', act: 'Actual', cy: 'Current year', ty: 'Current year'};
+const longFirst = o => Object.keys(o).sort((a, b) => b.length - a.length);
+const SIDES = [['base', BASE, longFirst(BASE)], ['actual', ACTUAL, longFirst(ACTUAL)]];
+
+const SCHEMA = {
+  pvm: {
+    name: 'item',
+    cols: {item: ['item', 'product', 'productname', 'sku', 'segment', 'customer', 'name', 'description', 'line', 'lineitem'],
+      group: ['group', 'category', 'family', 'productline', 'region', 'class']},
+    measures: {units: ['units', 'unit', 'qty', 'quantity', 'volume', 'vol', 'unitssold'],
+      price: ['price', 'asp', 'unitprice', 'avgprice', 'averageprice', 'sellingprice'],
+      revenue: ['', 'revenue', 'rev', 'sales', 'netsales', 'netrevenue', 'amount', 'total', 'value'],
+      unit_cost: ['unitcost', 'costperunit', 'unitcogs', 'cogsperunit']},
+    reads: 'item, base_units, base_price (or base_revenue), actual_units, actual_price (or actual_revenue)',
+  },
+  ru: {
+    name: 'item',
+    cols: {item: ['item', 'laborcategory', 'labourcategory', 'part', 'partnumber', 'costcenter', 'costcentre', 'resource', 'name', 'description', 'role', 'account', 'line'],
+      group: ['group', 'category', 'class', 'department', 'team']},
+    measures: {qty: ['qty', 'quantity', 'hours', 'hrs', 'hour', 'units', 'volume', 'fte', 'usage'],
+      rate: ['rate', 'price', 'unitprice', 'unitcost', 'hourlyrate', 'costperhour', 'costperunit', 'laborrate'],
+      amount: ['', 'amount', 'amt', 'cost', 'total', 'dollars', 'value', 'spend']},
+    reads: 'item, base_qty, base_rate (or base_amount), actual_qty, actual_rate (or actual_amount)',
+  },
+  flux: {
+    name: 'account',
+    cols: {account: ['account', 'accountname', 'line', 'lineitem', 'item', 'description', 'name', 'glaccount', 'gl'],
+      group: ['group', 'category', 'section', 'class'], type: ['type', 'accounttype', 'kind'],
+      favorable_when: ['favorablewhen', 'favourablewhen', 'betterwhen', 'goodwhen'],
+      note: ['explanation', 'note', 'notes', 'comment', 'comments', 'reason']},
+    measures: {'': ['', 'amount', 'amt', 'total', 'value', 'dollars', 'usd']},
+    reads: 'account, type (revenue or expense), base, actual',
+  },
+  walk: {
+    name: 'label',
+    cols: {label: ['label', 'driver', 'item', 'name', 'description', 'step', 'line'],
+      amount: ['amount', 'value', 'change', 'delta', 'impact', 'variance', 'amt'],
+      category: ['category', 'group', 'type', 'kind']},
+    reads: 'label, amount, and optionally category (start, end or subtotal mark those rows)',
+  },
+};
+
+function mapHeaders(mode, headers) {
+  const sc = SCHEMA[mode], idx = {}, ignored = [], labels = {};
+  const sideOf = (n, sides) => { // [key, side, label] for a header such as "Plan units" or "revenue_actual"
+    for (const [sd, map, words] of sides) for (const w of words) {
+      const rest = n.startsWith(w) ? n.slice(w.length) : n.endsWith(w) ? n.slice(0, -w.length) : null;
+      if (rest == null) continue;
+      const m = Object.keys(sc.measures).find(k => sc.measures[k].includes(rest));
+      if (m != null) return [m ? `${sd}_${m}` : sd, sd, map[w]];
+    }
+    return [];
+  };
+  // A forecast is the newer column beside a budget and the older one beside actuals.
+  const fc = [sc.measures && headers.some(h => sideOf(norm(h), SIDES.slice(1))[1]) ? 'base' : 'actual', {forecast: 'Forecast', fcst: 'Forecast'}, ['forecast', 'fcst']];
+  headers.forEach((h, i) => {
+    const n = norm(h);
+    let key = Object.keys(sc.cols).find(k => sc.cols[k].includes(n)), side, label;
+    if (!key && sc.measures) [key, side, label] = sideOf(n, [...SIDES, fc]);
+    if (key && !(key in idx)) {
+      idx[key] = i;
+      if (side && !(side in labels)) labels[side] = label;
+    } else if (n) ignored.push(h);
+  });
+  return {idx, ignored, labels};
+}
+
+const TOTAL_ROW = /^(grand\s*)?(sub\s*)?totals?\b/i;
+const COMPUTED_ROW = /^(gross\s+(profit|margin)|operating\s+(income|profit|result|loss)|net\s+(income|profit|loss)|ebit(da)?|contribution(\s+margin)?)\b/i;
+// Whole words, expense words first, so "Cost of sales" is an expense and "Upkeep" is not "up". Direction words count only as the whole cell.
+const typeOf = v => {
+  const n = norm(v), s = String(v == null ? '' : v).toLowerCase();
+  if (/^(higher|up|increase)$/.test(n)) return 'revenue';
+  if (/^(lower|down|decrease)$/.test(n)) return 'expense';
+  return /\b(expenses?|exp|costs?|cogs|opex)\b/.test(s) ? 'expense' : /\b(revenues?|rev|income|sales|gains?)\b/.test(s) ? 'revenue' : undefined;
+};
+// Only used when the paste has no type column; the reader says so in a warning.
+const looksRevenue = name => { const n = String(name).toLowerCase(); return /(revenue|sales|income|gain|bookings)/.test(n) && !/(cost|expense|cogs|commission|marketing|tax|salar|wage|payroll|return|refund|discount|allowance)/.test(n); };
+
+function read(mode, text) {
+  const out = {mode, rows: [], errors: [], warnings: [], ignored: [], labels: {}, meta: {}};
+  const fail = (msg, fix) => { out.errors.push({msg, fix}); return out; };
+  const t = parseTable(text), sc = SCHEMA[mode];
+  if (!t.rows.length) return fail('There is no data to read.', 'Paste rows under a header line, or load the sample.');
+  const head = t.rows[0].cells, {idx, ignored, labels} = mapHeaders(mode, head);
+  if (!(sc.name in idx) && ignored.length) idx[sc.name] = head.indexOf(ignored.shift()); // an unknown first column is taken as the name
+  out.ignored = ignored; out.labels = labels;
+  const has = k => k in idx;
+  const either = (a, b) => has(a) || has(b) ? [] : [`${a} or ${b}`];
+  const need = k => has(k) ? [] : [k];
+  const missing = mode === 'pvm' ? [...need('base_units'), ...either('base_price', 'base_revenue'), ...need('actual_units'), ...either('actual_price', 'actual_revenue')]
+    : mode === 'ru' ? [...need('base_qty'), ...either('base_rate', 'base_amount'), ...need('actual_qty'), ...either('actual_rate', 'actual_amount')]
+    : mode === 'flux' ? [...need('account'), ...need('base'), ...need('actual')]
+    : [...need('label'), ...need('amount')];
+  if (missing.length) return fail(`Missing column${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}.`,
+    head.length === 1 && head[0].includes(';') ? 'This looks semicolon-separated. Paste the cells from Excel, or save the file with commas.'
+      : `Your header row reads: ${head.filter(Boolean).join(', ') || 'nothing'}. This bridge reads ${sc.reads}. Rename or add columns to match.`);
+  if (t.rows.length < 2) return fail('The header row has no data under it.', 'Add at least one row of numbers.');
+  const inferred = [];
+  for (const r of t.rows.slice(1)) {
+    const txt = k => has(k) ? (r.cells[idx[k]] || '') : '';
+    const num = k => {
+      if (!has(k)) return null;
+      const raw = r.cells[idx[k]], v = parseNumber(raw);
+      if (Number.isNaN(v)) { out.errors.push({row: r.line, col: head[idx[k]], msg: `“${raw}” is not a number.`, fix: 'Enter a number or clear the cell.'}); return null; }
+      return v;
+    };
+    const name = txt(sc.name) || `Row ${r.line}`, cat = mode === 'walk' ? norm(txt('category')) : '';
+    if (cat === 'start' || cat === 'end') { out.meta[cat] = {label: name, value: num('amount')}; continue; }
+    if (cat === 'subtotal') { out.rows.push({line: r.line, kind: 'subtotal', label: name}); continue; }
+    if (TOTAL_ROW.test(name) || (mode === 'flux' && COMPUTED_ROW.test(name))) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out. Rename it if it is a driver.`}); continue; }
+    if (mode === 'pvm' || mode === 'ru') {
+      const [qk, pk, ak] = mode === 'pvm' ? ['units', 'price', 'revenue'] : ['qty', 'rate', 'amount'];
+      const side = s => {
+        const n0 = out.errors.length, q = num(`${s}_${qk}`); let p = num(`${s}_${pk}`), a = num(`${s}_${ak}`);
+        if (a != null && q && p != null && Math.abs(q * p - a) > 0.005 * Math.abs(a)) out.warnings.push({row: r.line, col: head[idx[`${s}_${ak}`]], msg: `“${name}”: ${s} ${qk} × ${pk} does not equal the ${s} ${ak}, so the ${ak} was used.`});
+        if (a != null && q) p = a / q; else if (a == null && q != null && p != null) a = q * p; // a given amount wins over units × price
+        if (z(q) !== 0 && p == null && out.errors.length === n0) out.errors.push({row: r.line, col: head[has(`${s}_${pk}`) ? idx[`${s}_${pk}`] : idx[`${s}_${ak}`]],
+          msg: `This row has ${s} ${qk} but no ${pk} or ${ak}.`, fix: `Add a ${pk} or ${ak}, or clear the ${qk}.`});
+        return [q, p, a];
+      };
+      const [q0, p0, a0] = side('base'), [q1, p1, a1] = side('actual');
+      out.rows.push(mode === 'pvm'
+        ? {line: r.line, item: name, group: txt('group'), q0, p0, r0: a0, q1, p1, r1: a1, c0: num('base_unit_cost'), c1: num('actual_unit_cost')}
+        : {line: r.line, item: name, group: txt('group'), q0, r0: p0, a0, q1, r1: p1, a1});
+    } else if (mode === 'flux') {
+      const n0 = out.errors.length, b = num('base'), a = num('actual'), base = z(b), actual = z(a);
+      if (b == null && a == null && out.errors.length === n0) { out.warnings.push({row: r.line, msg: `“${name}” has no amounts, so it was left out.`}); continue; }
+      if ((b == null) !== (a == null) && out.errors.length === n0) { const k = b == null ? 'base' : 'actual'; out.warnings.push({row: r.line, col: head[idx[k]], msg: `“${name}” has no ${k} amount, so it was read as 0.`}); }
+      const given = ['type', 'favorable_when'].filter(k => txt(k)), ty = given.map(k => typeOf(txt(k)));
+      given.forEach((k, i) => { if (!ty[i]) out.errors.push({row: r.line, col: head[idx[k]], msg: `“${txt(k)}” is not a type this bridge knows.`, fix: 'Use revenue or expense.'}); });
+      if (ty[0] && ty[1] && ty[0] !== ty[1]) out.errors.push({row: r.line, col: `${head[idx.type]} and ${head[idx.favorable_when]}`, msg: `“${txt('type')}” and “${txt('favorable_when')}” disagree.`, fix: 'Keep one. Use type expense for an amount that reduces the result.'});
+      let type = given.length ? ty[0] || 'expense' : null;
+      if (type == null) { type = looksRevenue(name) ? 'revenue' : 'expense'; inferred.push(name); }
+      out.rows.push({line: r.line, account: name, group: txt('group'), type, base, actual, note: txt('note')});
+    } else {
+      const before = out.errors.length, a = num('amount');
+      if (a == null) { if (out.errors.length === before) out.warnings.push({row: r.line, msg: `“${name}” has no amount, so it was left out.`}); continue; }
+      out.rows.push({line: r.line, kind: 'step', label: name, amount: a, category: txt('category')});
+    }
+  }
+  if (inferred.length) out.warnings.push({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
+  if (!out.errors.length && !out.rows.some(r => r.kind !== 'subtotal')) return fail('No usable rows were found.', 'Add at least one row of numbers under the header.');
+  return out;
+}
+
+// ---------- the four calculations ----------
+const canMargin = rows => rows.some(r => r.c0 != null || r.c1 != null) && rows.every(r =>
+  (z(r.q0) === 0 ? z(r.r0) === 0 : r.c0 != null) && (z(r.q1) === 0 ? z(r.r1) === 0 : r.c1 != null));
+
+const effect = (key, label, set, pick) => ({key, label, kind: 'step', amount: sum(set, pick),
+  items: set.map(l => ({label: l.item, amount: pick(l)})).filter(i => i.amount).sort(bySize)});
+
+function pvm(rows, o = {}) {
+  const margin = !!o.margin && canMargin(rows), notes = [];
+  const L = rows.map(r => {
+    const has0 = z(r.q0) !== 0, has1 = z(r.q1) !== 0;
+    const status = has0 && has1 ? 'continuing' : (!has0 && z(r.r0) !== 0) || (!has1 && z(r.r1) !== 0) ? 'nounits' : has1 ? 'new' : has0 ? 'discontinued' : 'empty';
+    const v0 = has0 ? (margin ? r.p0 - r.c0 : r.p0) : null, v1 = has1 ? (margin ? r.p1 - r.c1 : r.p1) : null;
+    const a0 = status === 'nounits' ? z(r.r0) : has0 ? r.q0 * v0 : 0, a1 = status === 'nounits' ? z(r.r1) : has1 ? r.q1 * v1 : 0;
+    return {...r, status, v0, v1, a0, a1, volume: 0, mix: 0, price: 0, cost: 0};
+  });
+  const by = s => L.filter(l => l.status === s), S = by('continuing');
+  const Q0 = sum(S, l => l.q0), Q1 = sum(S, l => l.q1), A0 = sum(S, l => l.a0);
+  let combine = !!o.combine;
+  if (!combine && S.length && Q0 === 0) { combine = true; notes.push('Base units net to zero, so volume and mix are shown as one volume effect.'); }
+  const avg0 = Q0 ? A0 / Q0 : null;
+  for (const l of S) {
+    if (combine) l.volume = (l.q1 - l.q0) * l.v0;
+    else { l.volume = (Q1 - Q0) * (l.q0 / Q0) * l.v0; l.mix = (l.q1 - Q1 * l.q0 / Q0) * (l.v0 - avg0); }
+    l.price = (l.p1 - l.p0) * l.q1;
+    if (margin) l.cost = -(l.c1 - l.c0) * l.q1;
+  }
+  const effects = [effect('volume', 'Volume', S, l => l.volume)];
+  if (!combine) effects.push(effect('mix', 'Mix', S, l => l.mix));
+  effects.push(effect('price', 'Price', S, l => l.price));
+  if (margin) effects.push(effect('cost', 'Unit cost', S, l => l.cost));
+  if (by('new').length) effects.push(effect('new', 'New items', by('new'), l => l.a1));
+  if (by('discontinued').length) effects.push(effect('discontinued', 'Discontinued items', by('discontinued'), l => -l.a0));
+  if (by('nounits').length) effects.push(effect('nounits', 'Lines without units', by('nounits'), l => l.a1 - l.a0));
+  const base = sum(L, l => l.a0), actual = sum(L, l => l.a1);
+  return {kind: 'pvm', measure: margin ? 'margin' : 'revenue', combine, base, actual, change: actual - base, effects,
+    residual: sum(effects, e => e.amount) - (actual - base), lines: L, notes, totals: {Q0, Q1, avg0, avg1: Q1 ? sum(S, l => l.a1) / Q1 : null}};
+}
+
+function rateUsage(rows, o = {}) {
+  const evm = !!o.evm;
+  const L = rows.map(r => {
+    const has0 = z(r.q0) !== 0, has1 = z(r.q1) !== 0, a0 = z(r.a0), a1 = z(r.a1);
+    const status = has0 && has1 ? 'continuing' : (!has0 && a0 !== 0) || (!has1 && a1 !== 0) ? 'noqty' : has1 ? 'new' : has0 ? 'dropped' : 'empty';
+    const c = status === 'continuing';
+    return {...r, status, a0, a1, rate: c ? (r.r1 - r.r0) * r.q1 : 0, usage: c ? (r.q1 - r.q0) * r.r0 : 0};
+  });
+  const by = s => L.filter(l => l.status === s), S = by('continuing');
+  const effects = [effect('rate', 'Rate', S, l => l.rate), effect(evm ? 'efficiency' : 'usage', evm ? 'Efficiency' : 'Usage', S, l => l.usage)];
+  if (by('new').length) effects.push(effect('added', 'New items', by('new'), l => l.a1));
+  if (by('dropped').length) effects.push(effect('dropped', 'Dropped items', by('dropped'), l => -l.a0));
+  if (by('noqty').length) effects.push(effect('noqty', 'Lines without quantity', by('noqty'), l => l.a1 - l.a0));
+  const base = sum(L, l => l.a0), actual = sum(L, l => l.a1);
+  // Earned value states variance as earned minus actual, so the sign flips and positive is favorable.
+  for (const e of effects) e.variance = evm ? -e.amount : e.amount;
+  return {kind: 'ru', evm, base, actual, change: actual - base, cv: base - actual, effects,
+    residual: sum(effects, e => e.amount) - (actual - base), lines: L, notes: []};
+}
+
+function flux(rows, o = {}) {
+  const matAmount = o.matAmount == null ? 50000 : o.matAmount, matPct = o.matPct == null ? 0.1 : o.matPct;
+  const hasRev = rows.some(r => r.type === 'revenue'), hasExp = rows.some(r => r.type === 'expense');
+  const basis = hasRev && hasExp ? 'result' : hasRev ? 'revenue' : 'expense';
+  const L = rows.map(r => {
+    const change = r.actual - r.base, pct = r.base ? change / Math.abs(r.base) : null;
+    return {...r, change, pct, impact: basis === 'expense' || r.type === 'revenue' ? change : -change,
+      fav: change === 0 ? null : (r.type === 'revenue') === (change > 0),
+      material: Math.abs(change) > matAmount && (pct == null || Math.abs(pct) > matPct)};
+  });
+  const tot = t => { const s = L.filter(l => l.type === t); return {base: sum(s, l => l.base), actual: sum(s, l => l.actual)}; };
+  const revenue = tot('revenue'), expense = tot('expense');
+  const base = basis === 'expense' ? expense.base : revenue.base - expense.base;
+  const actual = basis === 'expense' ? expense.actual : revenue.actual - expense.actual;
+  const groups = [];
+  for (const l of L) {
+    let g = groups.find(x => x.group === l.group);
+    if (!g) groups.push(g = {group: l.group, base: 0, actual: 0, lines: []});
+    g.base += l.base; g.actual += l.actual; g.lines.push(l);
+  }
+  return {kind: 'flux', basis, base, actual, change: actual - base, lines: L, groups, revenue, expense, matAmount, matPct,
+    residual: sum(L, l => l.impact) - (actual - base), notes: []};
+}
+
+function walk(start, rows, end) {
+  let run = start;
+  const steps = [];
+  for (const r of rows) {
+    if (r.kind === 'subtotal') steps.push({kind: 'subtotal', label: r.label, amount: run});
+    else { run += r.amount; steps.push({kind: 'step', key: 'driver', label: r.label, amount: r.amount, category: r.category || ''}); }
+  }
+  const gap = end == null ? 0 : end - run, unexplained = Math.abs(gap) > 0.005 ? gap : 0;
+  if (unexplained) steps.push({kind: 'step', key: 'unexplained', label: 'Unexplained', amount: unexplained, unexplained: true, category: ''});
+  const actual = end == null ? run : end;
+  return {kind: 'walk', base: start, actual, change: actual - start, computed: run, unexplained, steps,
+    residual: sum(steps.filter(s => s.kind === 'step'), s => s.amount) - (actual - start), notes: []};
+}
+
+// ---------- one bridge shape for the chart, the table and the commentary ----------
+// Keeps the n largest steps (and any the caller insists on) and rolls the rest into one "Other" step.
+function limitSteps(steps, n, keep, noun) {
+  const mov = steps.filter(s => s.kind === 'step' && !s.unexplained);
+  const top = new Set([...mov].sort(bySize).slice(0, n));
+  const rest = mov.filter(s => !top.has(s) && !(keep && keep(s)));
+  if (rest.length < 2) return steps;
+  const other = {key: 'other', kind: 'step', label: `Other (${rest.length} ${noun}s)`, amount: sum(rest, s => s.amount),
+    items: rest.map(s => ({label: s.label, amount: s.amount})).sort(bySize)};
+  const out = steps.filter(s => !rest.includes(s)), at = out.findIndex(s => s.unexplained);
+  out.splice(at < 0 ? out.length : at, 0, other);
+  return out;
+}
+
+function bridge(res, o = {}) {
+  let hif, steps, startLabel = o.baseLabel || 'Base', endLabel = o.actualLabel || 'Actual';
+  if (res.kind === 'pvm') { hif = true; steps = res.effects; }
+  else if (res.kind === 'ru') { hif = false; steps = res.effects; }
+  else if (res.kind === 'flux') {
+    hif = res.basis !== 'expense';
+    steps = limitSteps(res.lines.filter(l => l.impact).map(l => ({key: 'line', kind: 'step', label: l.account, amount: l.impact, own: l.change, material: l.material})), o.topN || 8, s => s.material, 'line');
+  } else {
+    hif = !!o.higherIsFavorable; startLabel = o.startLabel || 'Start'; endLabel = o.endLabel || 'End';
+    steps = res.steps.some(s => s.kind === 'subtotal') ? res.steps : limitSteps(res.steps, o.topN || 8, null, 'item'); // subtotals pin the order, so nothing is rolled up
+  }
+  steps = steps.map(s => ({...s, fav: s.kind === 'subtotal' || s.unexplained || !s.amount ? null : (s.amount > 0) === hif}));
+  const change = res.actual - res.base;
+  return {kind: res.kind, startLabel, endLabel, start: res.base, end: res.actual, change, pct: res.base ? change / Math.abs(res.base) : null,
+    higherIsFavorable: hif, evm: !!res.evm, steps, residual: sum(steps.filter(s => s.kind !== 'subtotal'), s => s.amount) - change};
+}
+
+// ---------- numbers and words ----------
+function formatter(unit, dec, values) {
+  const vals = (values || []).filter(v => v != null && isFinite(v)).map(Math.abs), max = Math.max(0, ...vals);
+  const u = unit && unit !== 'auto' ? unit : max >= 1e7 ? 'M' : max >= 1e4 ? 'K' : '$';
+  const scale = u === 'M' ? 1e6 : u === 'K' ? 1e3 : 1;
+  let d;
+  if (dec != null && dec !== 'auto') d = +dec;
+  else if (scale === 1) d = max < 1000 && vals.some(v => v % 1) ? 2 : 0;
+  else d = (u === 'M' ? 1 : 0) + (vals.some(v => v && v < scale) ? 1 : 0); // one more decimal when a step is under one unit, so it does not print as 0 or 0.1
+  const cur = u === 'n' ? '' : '$', suf = scale === 1 ? '' : u;
+  const body = v => (Math.abs(v) / scale).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const zero = v => +(Math.abs(v) / scale).toFixed(d) === 0;
+  const sign = (v, plus) => zero(v) ? '' : v < 0 ? MINUS : plus ? '+' : '';
+  return {
+    unit: u, decimals: d,
+    unitName: {M: '$ millions', K: '$ thousands', $: 'dollars', n: ''}[u],
+    money: v => v == null ? '–' : `${sign(v)}${cur}${body(v)}${suf}`,
+    signed: v => v == null ? '–' : `${sign(v, true)}${cur}${body(v)}${suf}`,
+    num: (v, plus) => v == null ? '–' : `${sign(v, plus)}${body(v)}`, // bare figure for chart labels; the unit is in the chart subtitle
+    pct: (v, plus) => { if (v == null) return 'n/a'; const t = (Math.abs(v) * 100).toFixed(1); return `${+t === 0 ? '' : v < 0 ? MINUS : plus ? '+' : ''}${t}%`; }, // no sign on a figure that rounds to zero
+  };
+}
+
+const PHRASE = { // [when the step raises the total, when it lowers it]
+  volume: ['higher volume', 'lower volume'], mix: ['a richer mix', 'a weaker mix'], price: ['higher prices', 'lower prices'],
+  cost: ['lower unit costs', 'higher unit costs'], new: ['new items', 'new items'], discontinued: ['discontinued items', 'discontinued items'],
+  nounits: ['lines without units', 'lines without units'], rate: ['higher rates', 'lower rates'], usage: ['higher usage', 'lower usage'],
+  efficiency: ['more hours than earned', 'fewer hours than earned'], added: ['new items', 'new items'],
+  dropped: ['dropped items', 'dropped items'], noqty: ['lines without quantity', 'lines without quantity'],
+};
+
+function headline(B, F, ctx) {
+  const a = Math.abs(B.change);
+  if (+a.toFixed(2) === 0) return `${ctx.subject} is in line with ${ctx.baseNoun}`;
+  return `${ctx.subject} is ${F.money(a)}${B.pct == null ? '' : ` (${F.pct(Math.abs(B.pct))})`} ${B.change > 0 ? 'above' : 'below'} ${ctx.baseNoun}`;
+}
+
+// The largest steps as a short list for the headline slab.
+const topDrivers = (B, F, ctx, n = 3) => {
+  const top = B.steps.filter(s => s.kind !== 'subtotal' && s.amount && s.key !== 'other').sort(bySize).slice(0, n); // the roll-up is not a driver
+  return top.map(s => `${B.kind === 'pvm' || B.kind === 'ru' ? s.label.toLowerCase() : s.label} ${F.signed(ctx.evm ? -s.amount : s.amount)}`)
+    .join(top.some(s => s.label.includes(',')) ? '; ' : ', '); // a label with its own comma needs a stronger separator
+};
+
+// A typed explanation belongs to the numbers it was written for: it is kept only while its line has the same base and actual.
+function keepNotes(notes, was, now) {
+  const sig = rows => new Map((rows || []).map(r => [r.account, `${r.base}|${r.actual}`])), a = sig(was), b = sig(now), kept = new Map();
+  for (const [k, v] of notes) if (b.has(k) && a.get(k) === b.get(k)) kept.set(k, v);
+  for (const r of now) if (r.note) kept.set(r.account, r.note); // a note in the file always loads
+  return {notes: kept, cleared: [...notes].filter(([k, v]) => v && !kept.has(k)).length};
+}
+
+// The line under the chart: do the steps add up to the change, and is part of it a plug?
+function check(B, F) {
+  const cents = formatter(F.unit === 'n' ? 'n' : '$', 2, []), un = B.steps.find(s => s.unexplained), bad = Math.abs(B.residual) >= 0.005;
+  const text = bad ? `Drivers do not sum to the total change. ${F.signed(B.change)} total, residual ${cents.money(B.residual)}.`
+    : un ? `Listed drivers explain ${F.signed(B.change - un.amount)} of the ${F.signed(B.change)} change. ${F.signed(un.amount)} is unexplained.`
+    : `Drivers sum to the total change. ${F.signed(B.change)} total, residual ${cents.money(0)}.`;
+  return {state: bad ? 'bad' : un ? 'plug' : 'ok', text: `${text} Checked on unrounded amounts; rounded figures can differ in the last digit.`};
+}
+
+// Deterministic sentences from the numbers and the user's own explanations. Returns paragraphs.
+function commentary(B, F, ctx) {
+  const abs = Math.abs(B.change), flat = +abs.toFixed(2) === 0, up = B.change > 0;
+  const tone = flat ? null : up === B.higherIsFavorable ? 'favorable' : 'unfavorable';
+  const steps = B.steps.filter(s => s.kind !== 'subtotal' && !s.unexplained && s.amount);
+  const same = steps.filter(s => (s.amount > 0) === up).sort(bySize), opp = steps.filter(s => (s.amount > 0) !== up).sort(bySize);
+  const out = [];
+  if (ctx.evm) {
+    const cv = -B.change;
+    out.push(`Cost variance was ${F.signed(cv)}${B.start ? ` (${F.pct(cv / Math.abs(B.start), true)} of earned value)` : ''}${tone ? `, ${tone}` : ''}. Earned value was ${F.money(B.start)} against actual cost of ${F.money(B.end)}.`);
+    if (steps.length) out.push(`The variance splits into ${joinAnd(steps.map(s => `${s.label.toLowerCase()} (${F.signed(-s.amount)})`))}.`);
+  } else {
+    out.push(flat ? `${ctx.subject} was ${F.money(B.end)}, in line with ${ctx.baseNoun}.`
+      : `${ctx.subject} was ${F.money(B.end)}, ${F.money(abs)}${B.pct == null ? '' : ` (${F.pct(Math.abs(B.pct))})`} ${up ? 'above' : 'below'} ${ctx.baseNoun} of ${F.money(B.start)}, ${tone === 'favorable' ? 'a favorable' : 'an unfavorable'} variance.`);
+    // A flat total has no side that "partly offsets" the other.
+    const offset = say => { const big = [...steps].sort(bySize).slice(0, 4); if (big.length) out.push(`The largest movements offset each other: ${joinAnd(big.map(say))}.`); };
+    if (B.kind === 'pvm' || B.kind === 'ru') {
+      const phrase = s => (PHRASE[s.key] || [s.label.toLowerCase(), s.label.toLowerCase()])[s.amount > 0 ? 0 : 1];
+      const say = s => `${phrase(s)} ${s.amount > 0 ? 'added' : B.higherIsFavorable ? 'took off' : 'saved'} ${F.money(Math.abs(s.amount))}`;
+      if (flat) offset(s => `${phrase(s)} (${F.signed(s.amount)})`);
+      else {
+        if (same.length) out.push(`${cap(joinAnd(same.slice(0, 3).map(say)))}.`);
+        if (opp.length) out.push(`${cap(joinAnd(opp.slice(0, 2).map(s => `${phrase(s)} (${F.signed(s.amount)})`)))} partly offset that.`);
+      }
+    } else {
+      // An account is described by its own movement, so "higher Materials (+$880K)" cannot be read as a fall in cost.
+      const li = s => s.own == null ? `${s.label} (${F.signed(s.amount)})` : `${s.own > 0 ? 'higher' : 'lower'} ${s.label} (${F.signed(s.own)})`, top = same.slice(0, 3);
+      if (flat) offset(li);
+      else {
+        if (top.length) out.push(`The main driver${top.length > 1 ? 's were' : ' was'} ${joinAnd(top.map(li))}.`);
+        if (opp.length) out.push(`${cap(joinAnd(opp.slice(0, 2).map(li)))} partly offset that.`);
+      }
+    }
+  }
+  if (B.kind === 'pvm' || B.kind === 'ru') {
+    const items = B.steps.flatMap(s => (s.items || []).map(i => ({...i, on: s.label.toLowerCase()}))).sort(bySize);
+    if (items.length > 1) out.push(`The largest single item effect was ${items[0].label} on ${items[0].on} (${F.signed(ctx.evm ? -items[0].amount : items[0].amount)}).`);
+  }
+  const un = B.steps.find(s => s.unexplained);
+  if (un) out.push(`${F.money(Math.abs(un.amount))} of the change is not explained by the listed drivers.`);
+  const paras = [];
+  if (B.kind === 'flux' && ctx.lines) {
+    const mat = ctx.lines.filter(l => l.material), note = l => String((ctx.notes && ctx.notes.get(l.account)) || '').trim();
+    if (mat.length) out.push(`${joinAnd(mat.map(l => `${l.account} (${l.pct == null ? 'no base' : F.pct(l.pct, true)})`))} moved by more than the materiality line of $${ctx.matAmount.toLocaleString('en-US')} and ${+(ctx.matPct * 100).toFixed(2)}%.`);
+    for (const l of ctx.lines) if (note(l)) paras.push(`${l.account}: ${note(l)}${/[.!?]$/.test(note(l)) ? '' : '.'}`);
+    const open = mat.filter(l => !note(l));
+    if (open.length) paras.push(`${joinAnd(open.map(l => l.account))} still need${open.length === 1 ? 's' : ''} an explanation.`);
+  }
+  for (const n of ctx.notes2 || []) out.push(n);
+  return [out.join(' '), ...paras];
+}
+
+// ---------- exports ----------
+// Text cells that would start a formula in Excel get an apostrophe; numbers pass through.
+// Numbers go out at cents. Text that could start a formula gets an apostrophe; a plain negative number in text form is not a formula.
+const safeCell = v => typeof v === 'number' ? String(Math.round(v * 100) / 100)
+  : (/^[=+\-@]/.test(String(v == null ? '' : v)) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" : '') + String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
+const toTSV = rows => rows.map(r => r.map(safeCell).join('\t')).join('\n');
+const toCSV = rows => rows.map(r => r.map(v => { const s = safeCell(v); return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\n');
+
+const SAMPLES = {
+pvm: `item,group,plan_units,plan_price,actual_units,actual_price,plan_unit_cost,actual_unit_cost
+Servo actuator SA-100,Actuators,12000,1150,11400,1180,760,790
+Servo actuator SA-300,Actuators,6000,2400,7900,2450,1480,1500
+Gearbox G2,Drives,9000,820,9300,800,560,575
+Controller C7,Electronics,15000,310,16200,315,190,188
+Sensor pack SP-4,Electronics,22000,145,21000,150,82,85
+Harness kit HK-2,Electronics,30000,62,33500,60,41,42
+Legacy motor M-1,Drives,4000,540,0,,410,
+Encoder E9,Electronics,0,,5200,410,,265
+`,
+ru: `labor_category,earned_hours,budgeted_rate,actual_hours,actual_rate
+Engineer III,4200,118,4650,126
+Engineer II,6800,92,7900,94
+Technician II,3500,64,3300,66
+Test Engineer,2100,101,2750,104
+Contract designer,0,,620,135
+`,
+flux: `account,group,type,budget,actual
+Product revenue,Revenue,revenue,18400000,19150000
+Service revenue,Revenue,revenue,3200000,3050000
+Materials,Cost of sales,expense,7900000,8780000
+Direct labor,Cost of sales,expense,2650000,2700000
+Freight,Cost of sales,expense,410000,520000
+Salaries and benefits,Operating expenses,expense,4100000,4180000
+Sales commissions,Operating expenses,expense,640000,700000
+Marketing,Operating expenses,expense,520000,455000
+Travel,Operating expenses,expense,180000,215000
+Software and subscriptions,Operating expenses,expense,260000,268000
+Rent and facilities,Operating expenses,expense,450000,450000
+Professional fees,Operating expenses,expense,150000,190000
+Depreciation,Operating expenses,expense,380000,385000
+Other operating expense,Operating expenses,expense,95000,110000
+`,
+walk: `label,amount,category
+Prior EAC (October),48200000,start
+"Labor hours growth, avionics",1150000,Labor
+Labor rate increase,380000,Labor
+Late valve subcontract,620000,Subcontract
+Added thermal test (scope change),450000,Scope
+Harness connector prices,140000,Material
+Software reuse risk retired,-510000,Risk
+Travel and other direct cost underrun,-95000,Other direct cost
+Current EAC (November),50400000,end
+`,
+};
+const TEMPLATES = {
+pvm: `item,group,base_units,base_price,actual_units,actual_price,base_unit_cost,actual_unit_cost
+Item A,Group 1,100,10.00,120,10.50,6.00,6.20
+Item B,Group 1,50,40.00,45,42.00,25.00,26.00
+`,
+ru: `item,group,base_qty,base_rate,actual_qty,actual_rate
+Labor category A,Team 1,1000,80.00,1100,84.00
+Labor category B,Team 1,500,120.00,450,118.00
+`,
+flux: `account,group,type,base,actual,explanation
+Product revenue,Revenue,revenue,1000000,1080000,
+Materials,Cost of sales,expense,400000,460000,
+`,
+walk: `label,amount,category
+Starting value,1000000,start
+Driver A,50000,
+Driver B,-20000,
+Ending value,1030000,end
+`,
+};
+
+return {parseNumber, parseTable, mapHeaders, read, canMargin, pvm, rateUsage, flux, walk, limitSteps, bridge, formatter, headline, topDrivers, check, keepNotes, commentary,
+  safeCell, toTSV, toCSV, SAMPLES, TEMPLATES, SCHEMA};
+})();
+if (typeof module !== 'undefined') module.exports = BridgeCore;
+</script>
+<script>
+{
+const C = BridgeCore, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const prose = v => esc(v).replace(/[−+]\$[\d,.]+[KM]?/g, m => `<span class="nw">${m}</span>`); // a line never breaks between a sign and its amount
+// Inside a sandboxed frame (an embedded preview) downloads and printing are refused, so those buttons give way to copy.
+const framed = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const PRESET = ['plan', 'budget', 'prior year', 'forecast', 'standard', 'earned', 'actual', 'current year'];
+const low = s => { const t = String(s).trim(); return PRESET.includes(t.toLowerCase()) ? t.toLowerCase() : t; };
+const SCREEN = {bg: 'var(--bg)', ink: 'var(--ink)', slate: 'var(--slate)', rule: 'var(--rule)', green: 'var(--green)', red: 'var(--red)'};
+const PAPER = {bg: '#ffffff', ink: '#101418', slate: '#56606c', rule: '#e3e6ea', green: '#12805c', red: '#c9302c'}; // exports are always light, for decks
+
+const MODES = {
+  pvm: {id: 'price-volume-mix', tab: 'Price · Volume · Mix', who: 'Northwind Components', ph: 'item\tbase_units\tbase_price\tactual_units\tactual_price',
+    cols: [['item', 'Product, SKU, segment or customer.'], ['base_units, actual_units', 'Units sold in each period. Leave base blank for a new item and actual blank for a discontinued one.'],
+      ['base_price, actual_price', 'Price per unit. You can give base_revenue and actual_revenue instead and the price is worked out.'],
+      ['base_unit_cost, actual_unit_cost', 'Optional. Turns on the gross margin bridge.']]},
+  ru: {id: 'rate-usage', tab: 'Rate · Usage', who: 'Dunlin-2 avionics labor', ph: 'item\tbase_qty\tbase_rate\tactual_qty\tactual_rate',
+    cols: [['item', 'Labor category, part, resource or cost center.'], ['base_qty, actual_qty', 'Hours or quantity. Headers such as earned_hours and actual_hours work too.'],
+      ['base_rate, actual_rate', 'Rate or price per unit. You can give base_amount and actual_amount instead and the rate is worked out.']]},
+  flux: {id: 'account-flux', tab: 'Account flux', who: 'Tamarack Instruments, third quarter', ph: 'account\ttype\tbudget\tactual',
+    cols: [['account', 'Account or line name.'], ['type', 'revenue or expense. Without it, the type is read from the account name and the page says so.'],
+      ['base, actual', 'The two amounts. Headers such as budget, plan, prior year, actual and current year work.'],
+      ['group', 'Optional. Adds subtotals.'], ['explanation', 'Optional. Fills the explanation box for that line.']]},
+  walk: {id: 'walk', tab: 'Walk', who: 'Dunlin-2 estimate at completion', ph: 'label\tamount\tcategory',
+    cols: [['label', 'Name of the driver.'], ['amount', 'Its effect, signed. Positive raises the total.'],
+      ['category', 'Optional. A row marked start or end fills the start and end boxes, and subtotal draws a running total.']]},
+};
+const ORDER = ['pvm', 'ru', 'flux', 'walk'];
+const S = {mode: 'pvm', unit: 'auto', dec: 'auto', topN: 8,
+  pvm: {lb0: 'Plan', lb1: 'Actual', measure: 'revenue', combine: false},
+  ru: {lb0: 'Earned', lb1: 'Actual', evm: true},
+  flux: {lb0: 'Budget', lb1: 'Actual', matAmount: 50000, matPct: 10, notes: new Map()},
+  walk: {higherFav: false, start: {label: 'Start', value: ''}, end: {label: 'End', value: ''}}};
+let view = {}, ro = null;
+
+const say = t => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = t; }, 30); };
+function flash(btn, text) {
+  say(text);
+  if (!btn) return;
+  const was = btn.dataset.was || btn.textContent;
+  btn.dataset.was = was; btn.textContent = text;
+  clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = was; }, 1800);
+}
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* refused */ }
+    t.remove();
+    if (!ok) return flash(btn, 'Copy was blocked');
+  }
+  flash(btn, 'Copied');
+}
+function download(name, type, data) {
+  const a = document.createElement('a'), url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], {type}));
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// ---------- compute ----------
+function compute() {
+  const mode = S.mode, m = S[mode], rd = C.read(mode, m.text), v = {mode, m, rd};
+  if (rd.errors.length) return v;
+  if (m.cleared) rd.warnings.push({msg: `Explanations were cleared for ${m.cleared} line${m.cleared === 1 ? '' : 's'} whose numbers changed.`});
+  const o = {topN: S.topN, baseLabel: m.lb0, actualLabel: m.lb1};
+  let res, ctx;
+  if (mode === 'pvm') {
+    v.can = C.canMargin(rd.rows);
+    res = C.pvm(rd.rows, {margin: m.measure === 'margin', combine: m.combine});
+    ctx = {subject: res.measure === 'margin' ? 'Gross margin' : 'Revenue', baseNoun: low(m.lb0)};
+    v.title = `${ctx.subject} bridge, ${low(m.lb0)} to ${low(m.lb1)}`;
+  } else if (mode === 'ru') {
+    res = C.rateUsage(rd.rows, {evm: m.evm});
+    if (m.evm) { o.baseLabel = 'Earned value'; o.actualLabel = 'Actual cost'; ctx = {subject: 'Actual cost', baseNoun: 'earned value', evm: true}; v.title = 'Earned value to actual cost'; }
+    else { o.baseLabel = `${m.lb0} cost`; o.actualLabel = `${m.lb1} cost`; ctx = {subject: 'Cost', baseNoun: low(m.lb0)}; v.title = `Cost bridge, ${low(m.lb0)} to ${low(m.lb1)}`; }
+  } else if (mode === 'flux') {
+    res = C.flux(rd.rows, {matAmount: m.matAmount, matPct: m.matPct / 100});
+    ctx = {subject: {result: 'Operating result', expense: 'Total expense', revenue: 'Total revenue'}[res.basis], baseNoun: low(m.lb0),
+      lines: res.lines, notes: m.notes, matAmount: res.matAmount, matPct: res.matPct};
+    v.title = `${ctx.subject} bridge, ${low(m.lb0)} to ${low(m.lb1)}`;
+  } else {
+    const start = C.parseNumber(m.start.value), end = C.parseNumber(m.end.value);
+    if (start == null) { rd.errors.push({msg: 'The walk needs a start value.', fix: 'Type it in the Start value box, or add a row whose category is start.'}); return v; }
+    if (Number.isNaN(start)) { rd.errors.push({msg: `“${m.start.value}” is not a number.`, fix: 'Enter a number in the Start value box.'}); return v; }
+    if (Number.isNaN(end)) { rd.errors.push({msg: `“${m.end.value}” is not a number.`, fix: 'Clear the End value box or enter a number.'}); return v; }
+    res = C.walk(start, rd.rows, end);
+    o.startLabel = m.start.label.trim() || 'Start'; o.endLabel = m.end.label.trim() || 'End'; o.higherIsFavorable = m.higherFav;
+    ctx = {subject: o.endLabel, baseNoun: o.startLabel};
+    v.title = `${o.startLabel} to ${o.endLabel}`;
+  }
+  ctx.notes2 = res.notes;
+  v.res = res; v.ctx = ctx; v.B = C.bridge(res, o);
+  v.F = C.formatter(S.unit, S.dec, [v.B.start, v.B.end, ...v.B.steps.filter(s => s.kind !== 'subtotal').map(s => s.amount)]);
+  v.sub = `${v.F.unitName ? `Figures in ${v.F.unitName}. ` : ''}F is favorable, U is unfavorable.`;
+  return v;
+}
+
+// ---------- waterfall ----------
+function model(B) {
+  const bars = [{t: 'total', label: B.startLabel, from: 0, to: B.start, value: B.start}];
+  let run = B.start;
+  for (const s of B.steps) {
+    if (s.kind === 'subtotal') bars.push({t: 'total', label: s.label, from: 0, to: run, value: run});
+    else { bars.push({t: 'step', label: s.label, from: run, to: run + s.amount, value: s.amount, fav: s.fav, un: !!s.unexplained}); run += s.amount; }
+  }
+  bars.push({t: 'total', label: B.endLabel, from: 0, to: B.end, value: B.end});
+  const lv = bars.flatMap(b => b.t === 'total' ? [b.to] : [b.from, b.to]), lo = Math.min(...lv), hi = Math.max(...lv);
+  let d0 = Math.min(lo, 0), d1 = Math.max(hi, 0), cut = false;
+  // When every level sits far from zero the steps would be slivers, so the scale is cut and the page says so.
+  if ((lo > 0 || hi < 0) && hi - lo < 0.35 * (d1 - d0)) {
+    const pad = Math.max(hi - lo, (d1 - d0) * 0.02) * 0.6;
+    if (lo > 0) { d0 = lo - pad; d1 = hi; } else { d1 = hi + pad; d0 = lo; }
+    cut = true;
+  }
+  if (d1 === d0) d1 = d0 + 1;
+  return {bars, d0, d1, cut, pos: lo > 0};
+}
+const wrapLabel = (label, max) => { // up to three lines; the full text stays in the tooltip and the table
+  const lines = [''];
+  for (const w of String(label).split(/\s+/)) { const c = lines[lines.length - 1]; if (!c) lines[lines.length - 1] = w; else if ((c + ' ' + w).length <= max) lines[lines.length - 1] = c + ' ' + w; else lines.push(w); }
+  if (lines.length > 3) lines.splice(2, lines.length, lines.slice(2).join(' '));
+  return lines.map(l => l.length > max ? l.slice(0, Math.max(1, max - 1)) + '…' : l);
+};
+const chartCSS = T => `.wf text{font:13px Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:${T.slate};paint-order:stroke;stroke:${T.bg};stroke-width:4px;stroke-linejoin:round}.wf .v{font-weight:800;fill:${T.ink};font-variant-numeric:tabular-nums}.wf .c{font-size:12.5px}.wf .bar{outline:none;cursor:default}.wf .hit{fill:transparent}.wf .bar:hover .m,.wf .bar:focus .m{opacity:.72}.wf .bar:focus-visible .hit{stroke:${T.ink};stroke-width:2px}`;
+
+function waterfall(B, F, W, T, ex) {
+  // Upright bars need room for a label under each one; with less than 84px a bar, the chart turns into rows.
+  const M = model(B), n = M.bars.length, vertical = (W - (ex ? 56 : 8)) / n >= 84;
+  const fill = b => b.t === 'total' ? T.ink : b.fav == null ? T.slate : b.fav ? T.green : T.red;
+  const stepText = b => `<tspan fill="${fill(b)}">${b.value < 0 ? '▼' : '▲'}</tspan> ${B.evm ? F.num(Math.abs(b.value)) : F.num(b.value, true)}${b.fav == null ? '' : `<tspan fill="${T.slate}" font-weight="500"> ${b.fav ? 'F' : 'U'}</tspan>`}`;
+  // Earned value convention: a step's sign is the opposite of its cost variance, so the label shows size, arrow and letter only.
+  const text = b => b.t === 'total' ? F.num(b.value) : stepText(b);
+  const aria = b => b.t === 'total' ? `${b.label}: ${F.money(b.value)}` : `${b.label}: ${B.evm ? `cost variance ${F.signed(-b.value)}` : F.signed(b.value)}${b.fav == null ? '' : b.fav ? ', favorable' : ', unfavorable'}`;
+  const g = (b, i, inner, hit) => `<g class="bar" data-i="${i}" tabindex="${i ? -1 : 0}" role="img" aria-label="${esc(aria(b))}">${inner}${ex ? '' : hit}</g>`;
+  const top = ex ? 76 : 6, L = ex ? 28 : 4, R = ex ? 28 : 4;
+  let s = `<style>${chartCSS(T)}</style>`, H;
+  if (vertical) {
+    H = ex ? 600 : 360;
+    const slot = (W - L - R) / n, bw = 24, floor = H - 58, y0 = top + 24, y1 = floor - 22;
+    const y = v => Math.round(y1 - (y1 - y0) * (v - M.d0) / (M.d1 - M.d0));
+    const anchor = M.cut ? (M.pos ? floor : top) : y(0), max = Math.max(4, Math.floor((slot - 8) / 6.6));
+    s += `<line x1="${L}" x2="${W - R}" y1="${anchor}" y2="${anchor}" stroke="${T.rule}"/>`;
+    M.bars.forEach((b, i) => {
+      const cx = Math.round(L + slot * (i + .5)), x = cx - bw / 2, ya = b.t === 'total' ? anchor : y(b.from);
+      let yb = y(b.to);
+      if (Math.abs(yb - ya) < 2) yb = ya + (b.value < 0 ? 2 : -2);
+      const up = yb < ya, r = Math.min(4, Math.abs(yb - ya), bw / 2), k = up ? 1 : -1;
+      let inner = i < n - 1 ? `<line x1="${x + bw}" x2="${Math.round(L + slot * (i + 1.5)) - bw / 2}" y1="${y(b.to)}" y2="${y(b.to)}" stroke="${T.slate}" stroke-opacity=".5"/>` : '';
+      inner += `<path class="m" fill="${fill(b)}" d="M${x},${ya}V${yb + k * r}Q${x},${yb} ${x + r},${yb}H${x + bw - r}Q${x + bw},${yb} ${x + bw},${yb + k * r}V${ya}Z"/>`;
+      if (b.t === 'total' && M.cut) { const c = M.pos ? floor - 12 : top + 12; inner += `<path d="M${x - 3},${c + 4}L${x + bw + 3},${c - 4}" stroke="${T.bg}" stroke-width="5"/>`; }
+      inner += `<text class="v" x="${cx}" y="${yb + (up ? -7 : 16)}" text-anchor="middle">${text(b)}</text>`;
+      inner += wrapLabel(b.label, max).map((l, j) => `<text class="c" x="${cx}" y="${floor + 17 + j * 15}" text-anchor="middle">${esc(l)}</text>`).join('');
+      s += g(b, i, inner, `<rect class="hit" x="${Math.round(L + slot * i) + 1}" y="${top}" width="${Math.round(slot) - 2}" height="${H - top - 2}" rx="6"/>`);
+    });
+  } else {
+    const rowH = 46;
+    H = top + n * rowH + 6;
+    // Values get their own column on the right, level with their bar, so bars and connectors never run through them.
+    const plain = b => b.t === 'total' ? F.num(b.value) : `▲ ${F.num(b.value, true)} F`, PR = Math.round(W - R - Math.max(...M.bars.map(b => plain(b).length)) * 7.5 - 8);
+    const x = v => Math.round(L + (PR - L) * (v - M.d0) / (M.d1 - M.d0)), anchor = M.cut ? (M.pos ? L : PR) : x(0), max = Math.max(6, Math.floor((W - L - R) / 6.8));
+    if (!M.cut) s += `<line x1="${anchor}" x2="${anchor}" y1="${top}" y2="${H - 6}" stroke="${T.rule}"/>`;
+    M.bars.forEach((b, i) => {
+      const yT = top + i * rowH, yB = yT + 25, h = 10, xa = b.t === 'total' ? anchor : x(b.from);
+      let xb = x(b.to);
+      if (Math.abs(xb - xa) < 2) xb = xa + (b.value < 0 ? -2 : 2);
+      const rt = xb > xa, r = Math.min(4, Math.abs(xb - xa), h / 2), k = rt ? -1 : 1;
+      const lab = String(b.label).length > max ? String(b.label).slice(0, max - 1) + '…' : b.label;
+      let inner = i < n - 1 ? `<line x1="${x(b.to)}" x2="${x(b.to)}" y1="${yB + h}" y2="${yB + rowH}" stroke="${T.slate}" stroke-opacity=".5"/>` : '';
+      inner += `<path class="m" fill="${fill(b)}" d="M${xa},${yB}H${xb + k * r}Q${xb},${yB} ${xb},${yB + r}V${yB + h - r}Q${xb},${yB + h} ${xb + k * r},${yB + h}H${xa}Z"/>`;
+      if (b.t === 'total' && M.cut) { const c = M.pos ? L + 12 : PR - 12; inner += `<path d="M${c - 4},${yB + h + 3}L${c + 4},${yB - 3}" stroke="${T.bg}" stroke-width="5"/>`; }
+      inner += `<text class="c" x="${L}" y="${yT + 16}">${esc(lab)}</text><text class="v" x="${W - R}" y="${yB + h}" text-anchor="end">${text(b)}</text>`;
+      s += g(b, i, inner, `<rect class="hit" x="1" y="${yT + 1}" width="${W - 2}" height="${rowH - 2}" rx="6"/>`);
+    });
+  }
+  return {svg: s, h: H, cut: M.cut, bars: M.bars};
+}
+
+function draw(paper) { // paper: a fixed width for print, so a chart printed from a phone is not a blown-up phone chart
+  const fig = $('#fig');
+  if (!fig || !view.B) return;
+  const W = paper || fig.clientWidth;
+  // A frame sized after the script runs may never be painted, so the ResizeObserver never calls back.
+  // Until the width is known the chart is drawn at a phone width, and the real width is tried again for 15 seconds.
+  if (!W) { clearTimeout(draw.t); if ((draw.n = (draw.n || 0) + 1) < 60) draw.t = setTimeout(draw, 250); } else draw.n = 0;
+  const w = W || 320, g = waterfall(view.B, view.F, w, SCREEN), svg = fig.querySelector('svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${g.h}`); // real pixel size on screen; scales as one piece on paper
+  svg.innerHTML = g.svg;
+  view.bars = g.bars;
+  $('#cutnote').hidden = !g.cut;
+}
+function tip(i, x, y) {
+  const t = $('#tip'), b = view.bars && view.bars[i], fig = $('#fig');
+  if (!b) { t.hidden = true; return; }
+  const B = view.B, F = view.F, add = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; t.append(e); };
+  t.textContent = '';
+  add('b', b.t === 'total' ? F.money(b.value) : F.signed(b.value));
+  add('div', b.label);
+  if (b.t === 'step') {
+    const bits = [];
+    if (b.fav != null) bits.push(b.fav ? 'Favorable' : 'Unfavorable');
+    if (B.change && !b.un) bits.push(`${F.pct(b.value / B.change)} of the change`);
+    if (view.ctx.evm) bits.push(`cost variance ${F.signed(-b.value)}`);
+    if (bits.length) add('div', bits.join(' · '));
+  }
+  t.hidden = false;
+  t.style.left = Math.max(0, Math.min(x + 14, fig.clientWidth - t.offsetWidth)) + 'px';
+  t.style.top = Math.max(0, Math.min(y + 14, fig.clientHeight - t.offsetHeight)) + 'px';
+}
+function exportSVG() {
+  const W = 1000, g = waterfall(view.B, view.F, W, PAPER, true); // 1000 wide keeps the 13px labels readable once the image sits on a slide
+  return {w: W, h: g.h, text: `<svg xmlns="http://www.w3.org/2000/svg" class="wf" width="${W}" height="${g.h}" viewBox="0 0 ${W} ${g.h}"><rect width="100%" height="100%" fill="#ffffff"/>${g.svg}<text x="28" y="38" style="font-size:22px;font-weight:800;fill:#101418">${esc(view.title)}</text><text x="28" y="60">${esc(view.sub)}${g.cut ? ' The scale is cut, so the first and last bars are not to scale.' : ''}</text></svg>`};
+}
+async function png() {
+  const s = exportSVG(), img = new Image();
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('The chart did not render')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.text); });
+  const c = document.createElement('canvas');
+  c.width = s.w * 2; c.height = s.h * 2;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('The image could not be encoded')), 'image/png'));
+}
+
+// ---------- tables ----------
+const mark = (c, glyph, w) => `<span class="st"><i class="${c}" aria-hidden="true">${glyph}</i>${w}</span>`;
+const stat = fav => fav == null ? mark('n', '■', 'No change') : fav ? mark('g', '✓', 'Favorable') : mark('r', '✕', 'Unfavorable');
+const word = fav => fav == null ? '' : fav ? 'Favorable' : 'Unfavorable';
+const nf = d => v => v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}).replace('-', '−');
+const qty = v => nf(v % 1 ? 1 : 0)(v);
+// A price or rate under 1 keeps up to four decimals on screen and six in exports, so 0.0417 is not shown as 0.04.
+const rate = v => v && Math.abs(v) < 1 ? v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4}).replace('-', '−') : nf(2)(v);
+const raw6 = v => v == null ? '' : String(+v.toFixed(6));
+// A grid is plain data: columns {h, f, left, html, tsv} and rows {c: raw cells, d: display overrides, cls, attr}.
+function gridHTML(g) {
+  const cell = (c, v, r, i) => c.html ? c.html(v, r) : esc(r.d && r.d[i] != null ? r.d[i] : v == null || v === '' ? (c.f ? '–' : '') : c.f ? c.f(v) : v);
+  return `<table><thead><tr>${g.cols.map((c, i) => `<th scope="col"${i && c.left ? ' class="l"' : ''}>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${
+    g.rows.map(r => `<tr${r.cls ? ` class="${r.cls}"` : ''}${r.attr || ''}>${g.cols.map((c, i) => `<td${i && c.left ? ' class="l"' : ''}>${r.ui && i ? '' : cell(c, r.c[i], r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+// The same grid as raw values for Excel: numbers stay numbers, readings become words. Drill-down rows stay out, so a column sums once.
+const gridRows = g => [g.cols.map(c => c.h), ...g.rows.filter(r => !r.ui && r.cls !== 'kid').map(r => g.cols.map((c, i) => c.tsv ? c.tsv(r.c[i], r) : r.c[i] == null ? '' : r.c[i]))];
+
+function driversGrid(v) {
+  const {B, F, res} = v, evm = !!v.ctx.evm, k = evm ? -1 : 1, isWalk = B.kind === 'walk';
+  const share = x => F.pct(x), name = (val, r) => r.kids ? `<button class="exp" type="button" aria-expanded="false" data-x="${r.id}">${esc(val)}</button>` : esc(val);
+  const cols = [{h: 'Driver', html: name}];
+  if (isWalk) cols.push({h: 'Category', left: 1});
+  cols.push({h: evm ? 'Cost variance' : res.basis === 'result' ? 'Effect on result' : 'Amount', f: F.signed}, {h: 'Share of change %', f: share, tsv: x => x == null ? '' : x * 100});
+  if (isWalk) cols.push({h: 'Running total', f: F.money});
+  cols.push({h: 'Reading', left: 1, html: (val, r) => r.plain ? '' : r.un ? mark('n', '■', 'Unexplained') : stat(val), tsv: (x, r) => r.un ? 'Unexplained' : word(x)});
+  const pad = isWalk ? [''] : [], rows = [];
+  const total = (label, val) => ({cls: 'tot', plain: 1, c: [label, ...pad, isWalk ? null : val, null, ...(isWalk ? [val] : []), null], d: isWalk ? null : [null, F.money(val)]});
+  rows.push(total(B.startLabel, B.start));
+  let run = B.start;
+  B.steps.forEach((s, i) => {
+    if (s.kind === 'subtotal') return rows.push(total(s.label, s.amount));
+    run += s.amount;
+    const items = s.items && s.items.length ? s.items : null;
+    rows.push({id: i, kids: !!items, un: s.unexplained, c: [s.label, ...(isWalk ? [s.category || ''] : []), k * s.amount, B.change ? s.amount / B.change : null, ...(isWalk ? [run] : []), s.fav]});
+    (items || []).forEach((it, j) => rows.push({cls: 'kid', plain: 1, attr: ` data-p="${i}"${j >= 8 ? ' data-more' : ''} hidden`, c: [it.label, ...pad, k * it.amount, B.change ? it.amount / B.change : null, ...(isWalk ? [null] : []), null]}));
+    if (items && items.length > 8) rows.push({cls: 'kid', plain: 1, ui: 1, attr: ` data-p="${i}" data-all hidden`, c: [null], d: [''], more: items.length});
+  });
+  if (evm) rows.push({cls: 'tot', c: ['Cost variance', -B.change, null, B.change ? B.change < 0 : null]}); // earned value less actual cost
+  rows.push(total(B.endLabel, B.end));
+  cols[0].html = (val, r) => r.more ? `<button class="link" type="button" data-all="${r.attr.match(/data-p="(\d+)"/)[1]}">Show all ${r.more}</button>` : name(val, r);
+  return {cols, rows};
+}
+
+function detailGrid(v) {
+  const {res, F, m} = v, money = F.money, sg = F.signed;
+  if (res.kind === 'pvm') {
+    const mar = res.measure === 'margin', per = mar ? 'unit margin' : 'price', amt = mar ? 'margin' : 'revenue';
+    const W = {continuing: 'Both periods', new: 'New', discontinued: 'Discontinued', nounits: 'No units', empty: 'No activity'};
+    const cols = [{h: 'Item'}, {h: 'Status', left: 1}, {h: `${m.lb0} units`, f: qty}, {h: `${m.lb0} ${per}`, f: rate, tsv: raw6}, {h: `${m.lb0} ${amt}`, f: money},
+      {h: `${m.lb1} units`, f: qty}, {h: `${m.lb1} ${per}`, f: rate, tsv: raw6}, {h: `${m.lb1} ${amt}`, f: money}, {h: 'Change', f: sg}, {h: 'Volume', f: sg}];
+    if (!res.combine) cols.push({h: 'Mix', f: sg});
+    cols.push({h: 'Price', f: sg});
+    if (mar) cols.push({h: 'Unit cost', f: sg});
+    const tail = l => [l.volume, ...(res.combine ? [] : [l.mix]), l.price, ...(mar ? [l.cost] : [])];
+    const rows = res.lines.map(l => ({c: [l.item, W[l.status], l.q0, l.v0, l.a0, l.q1, l.v1, l.a1, l.a1 - l.a0, ...(l.status === 'continuing' ? tail(l) : tail(l).map(() => null))]}));
+    const T = k => res.lines.reduce((a, l) => a + (l[k] || 0), 0);
+    rows.push({cls: 'tot', c: ['Total', '', null, null, res.base, null, null, res.actual, res.change, ...tail({volume: T('volume'), mix: T('mix'), price: T('price'), cost: T('cost')})]});
+    return {title: 'By item', cols, rows, note: res.combine ? '' : `Volume and mix are measured against the average ${per}, so an item's row does not add up to its own change. The Total row does.`};
+  }
+  if (res.kind === 'ru') {
+    const k = res.evm ? -1 : 1, W = {continuing: 'Both periods', new: 'New', dropped: 'Dropped', noqty: 'No quantity', empty: 'No activity'};
+    const H = res.evm ? ['Earned hours', 'Budgeted rate', 'Earned value', 'Actual hours', 'Actual rate', 'Actual cost', 'Rate variance', 'Efficiency variance', 'Cost variance']
+      : [`${m.lb0} quantity`, `${m.lb0} rate`, `${m.lb0} amount`, `${m.lb1} quantity`, `${m.lb1} rate`, `${m.lb1} amount`, 'Rate', 'Usage', 'Change'];
+    const cols = [{h: 'Item'}, {h: 'Status', left: 1}, ...H.map((h, i) => ({h, f: [qty, rate, money, qty, rate, money, sg, sg, sg][i], tsv: i === 1 || i === 4 ? raw6 : null}))];
+    const rows = res.lines.map(l => ({c: [l.item, W[l.status], l.q0, l.r0, l.a0, l.q1, l.r1, l.a1, ...(l.status === 'continuing' ? [k * l.rate, k * l.usage] : [null, null]), k * (l.a1 - l.a0)]}));
+    const T = key => res.lines.reduce((s, l) => s + l[key], 0);
+    rows.push({cls: 'tot', c: ['Total', '', null, null, res.base, null, null, res.actual, k * T('rate'), k * T('usage'), k * res.change]});
+    return {title: 'By item', cols, rows};
+  }
+  if (res.kind === 'flux') {
+    const why = (val, r) => r.line ? `<input class="why" id="why${r.line.line}" data-acct="${esc(r.line.account)}" value="${esc(val)}" autocomplete="off" placeholder="${r.line.material ? 'Why did this move?' : 'Optional'}" aria-label="Explanation for ${esc(r.line.account)}">` : '';
+    const read = (val, r) => stat(val) + (r.line && r.line.material ? '<span class="pill">Explain</span>' : '');
+    const cols = [{h: 'Account'}, {h: m.lb0, f: money}, {h: m.lb1, f: money}, {h: 'Change', f: sg}, {h: 'Change %', f: x => F.pct(x, true), tsv: x => x == null ? '' : x * 100},
+      {h: 'Reading', left: 1, html: read, tsv: (val, r) => word(val) + (r.line && r.line.material ? ' (explain)' : '')}, {h: 'Explanation', left: 1, html: why, tsv: (val, r) => r.line ? (m.notes.get(r.line.account) || '') : ''}];
+    // A total reads like its type: more revenue or operating result is favorable, more expense is not.
+    const rows = [], row = (label, o, type) => { const ch = o.actual - o.base; return {cls: 'tot', c: [label, o.base, o.actual, ch, o.base ? ch / Math.abs(o.base) : null, ch ? (type === 'revenue') === (ch > 0) : null, '']}; };
+    for (const g of res.groups) {
+      for (const l of g.lines) rows.push({line: l, c: [l.account, l.base, l.actual, l.change, l.pct, l.fav, m.notes.get(l.account) || '']});
+      if (g.group && res.groups.length > 1 && g.lines.every(l => l.type === g.lines[0].type)) rows.push(row(`${g.group} subtotal`, g, g.lines[0].type));
+    }
+    if (res.basis === 'result') rows.push(row('Total revenue', res.revenue, 'revenue'), row('Total expense', res.expense, 'expense'), row('Operating result', res, 'revenue'));
+    else rows.push(row(res.basis === 'expense' ? 'Total expense' : 'Total revenue', res, res.basis));
+    return {title: 'By account', cols, rows};
+  }
+  return null;
+}
+
+// ---------- paint ----------
+function kpis(v) {
+  const {B, F, m} = v, evm = !!v.ctx.evm;
+  const best = fav => B.steps.filter(s => s.fav === fav && s.key !== 'other').sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0];
+  const arrow = x => x > 0 ? '▲' : x < 0 ? '▼' : '■', cls = fav => fav == null ? '' : fav ? 'up' : 'dn';
+  const tone = !B.change ? null : (B.change > 0) === B.higherIsFavorable;
+  const chg = evm ? -B.change : B.change, p = B.pct == null ? null : (evm ? -B.pct : B.pct);
+  const tile = (label, val, sub) => `<div class="kpi"><span>${esc(label)}</span><b>${val}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
+  const drv = (label, s) => tile(label, s ? esc(F.signed(evm ? -s.amount : s.amount)) : 'None', s ? esc(s.label) : '');
+  return tile(B.startLabel, esc(F.money(B.start))) + tile(B.endLabel, esc(F.money(B.end)))
+    + tile(evm ? 'Cost variance' : 'Change', `<span class="${cls(tone)}" aria-hidden="true">${arrow(chg)}</span> ${esc(F.signed(chg))}`)
+    + tile(evm ? 'Cost variance %' : 'Change %', esc(F.pct(p, true)))
+    + drv('Largest favorable', best(true)) + drv('Largest unfavorable', best(false));
+}
+function paintCommentary() {
+  const v = view, paras = C.commentary(v.B, v.F, v.ctx);
+  $('#cmt').innerHTML = paras.map(p => `<p>${prose(p)}</p>`).join('');
+  v.commentary = paras.join('\n');
+}
+function paintMsgs(v) {
+  const rd = v.rd, where = e => e.row ? `Row ${e.row}${e.col ? `, column ${e.col}` : ''}. ` : '';
+  let h = '';
+  if (rd.errors.length) h += `<div class="msg bad"><b>This data could not be read.</b><ul>${rd.errors.slice(0, 6).map(e => `<li>${esc(where(e) + e.msg)} ${esc(e.fix || '')}</li>`).join('')}</ul>${rd.errors.length > 6 ? `<span>And ${rd.errors.length - 6} more.</span>` : ''}</div>`;
+  else h += `<div class="msg ok"><span>${v.m.sample ? 'Sample data is loaded. ' : ''}Read ${rd.rows.length} row${rd.rows.length === 1 ? '' : 's'}.${rd.ignored.length ? ` Columns not used: ${esc(rd.ignored.join(', '))}.` : ''}</span></div>`;
+  if (rd.warnings.length) h += `<div class="msg"><b>Check these</b><ul>${rd.warnings.slice(0, 6).map(w => `<li>${esc(where(w) + w.msg)}</li>`).join('')}</ul></div>`;
+  $('#msgs').innerHTML = h;
+}
+function render() {
+  const v = view = compute();
+  if (ro) ro.disconnect();
+  paintMsgs(v);
+  if (v.mode === 'pvm') { $('#mMar').disabled = !v.can; $('#marWhy').hidden = !!v.can; if (!v.can && v.rd.rows.length) $('#mRev').checked = true; }
+  if (v.rd.errors.length) {
+    const e = v.rd.errors;
+    $('#out').innerHTML = `<section class="band"><div class="wrap"><div class="err" role="alert"><h1>This data could not be read</h1><ul>${e.slice(0, 6).map(x => `<li><b>${esc(x.row ? `Row ${x.row}${x.col ? `, column ${x.col}` : ''}.` : '')}</b> ${esc(x.msg)} ${esc(x.fix || '')}</li>`).join('')}</ul>${e.length > 6 ? `<p>And ${e.length - 6} more.</p>` : ''}<div class="tools"><button class="btn primary" type="button" data-act="go">Fix your data</button><button class="btn" type="button" data-act="sample">Load the sample</button></div></div></div></section>`;
+    return;
+  }
+  const {B, F} = v, tone = !B.change ? null : (B.change > 0) === B.higherIsFavorable, dg = v.drivers = driversGrid(v), det = v.detail = detailGrid(v);
+  const ck = C.check(B, F);
+  $('#out').innerHTML = `
+  <section class="band"><div class="wrap hero">
+    <div class="slab">
+      <div class="who">${v.m.sample ? `Sample data, invented · ${esc(MODES[v.mode].who)}` : `Your data · ${v.rd.rows.length} row${v.rd.rows.length === 1 ? '' : 's'}`}</div>
+      <h1>${prose(C.headline(B, F, v.ctx))}</h1>
+      ${C.topDrivers(B, F, v.ctx) ? `<p class="lead">Largest steps: ${prose(C.topDrivers(B, F, v.ctx))}.</p>` : ''}
+      <div class="tone">${tone == null ? '<span aria-hidden="true">■</span>No variance' : tone ? '<span class="up" aria-hidden="true">✓</span>Favorable variance' : '<span class="dn" aria-hidden="true">✕</span>Unfavorable variance'}</div>
+      <div class="kpis">${kpis(v)}</div>
+    </div>
+    <div class="pane">
+      <div id="fighead"><h3>${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
+      <div class="fig" id="fig"><svg class="wf" role="group" aria-label="${esc(`Waterfall chart. ${v.title}. The Drivers table below lists every step.`)}"></svg><div class="tip" id="tip" hidden></div></div>
+      <p class="sub" id="cutnote" hidden>The scale is cut to show the steps, so the first and last bars are not drawn to scale.</p>
+      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>
+      <div class="tools"><button class="btn" type="button" data-act="copyimg">Copy image</button><button class="btn" type="button" data-act="png" data-dl>Download PNG</button><button class="btn" type="button" data-act="svg" data-dl>Download SVG</button><button class="btn" type="button" data-act="copysvg" data-nodl>Copy SVG code</button><button class="btn" type="button" data-act="print" data-dl>Print or save as PDF</button></div>
+    </div>
+  </div></section>
+  <section class="band tight"><div class="wrap two">
+    <div><h2>Commentary</h2><div class="cmt" id="cmt"></div><div class="tools"><button class="btn" type="button" data-act="copycmt">Copy commentary</button></div></div>
+    <div><h2>Drivers</h2><div class="scroll">${gridHTML(dg)}</div><p class="sub">A share above 100% or below zero means other steps offset it.</p><div class="tools"><button class="btn" type="button" data-act="copydrv">Copy table for Excel</button><button class="btn" type="button" data-act="csvdrv" data-dl>Download CSV</button></div></div>
+  </div></section>
+  ${det ? `<section class="band tight"><div class="wrap"><h2>${esc(det.title)}</h2><div class="scroll">${gridHTML(det)}</div>${det.note ? `<p class="sub">${esc(det.note)}</p>` : ''}<div class="tools"><button class="btn" type="button" data-act="copydet">Copy table for Excel</button><button class="btn" type="button" data-act="csvdet" data-dl>Download CSV</button></div></div></section>` : ''}`;
+  $$('[data-dl]').forEach(b => { b.hidden = framed; });
+  $$('[data-nodl]').forEach(b => { b.hidden = !framed; });
+  paintCommentary();
+  const fig = $('#fig');
+  fig.addEventListener('pointermove', e => { const g = e.target.closest && e.target.closest('.bar'), r = fig.getBoundingClientRect(); tip(g ? +g.dataset.i : -1, e.clientX - r.left, e.clientY - r.top); });
+  fig.addEventListener('pointerleave', () => tip(-1));
+  fig.addEventListener('focusin', e => { const g = e.target.closest('.bar'); if (!g) return; const r = fig.getBoundingClientRect(), b = g.getBoundingClientRect(); tip(+g.dataset.i, b.left - r.left + b.width / 2, b.top - r.top + 8); });
+  fig.addEventListener('focusout', () => tip(-1));
+  fig.addEventListener('keydown', e => { // one tab stop; arrows move between bars
+    const d = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key], g = e.target.closest('.bar');
+    if (!d || !g) return;
+    const next = fig.querySelector(`.bar[data-i="${+g.dataset.i + d}"]`);
+    if (next) { e.preventDefault(); g.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+  });
+  draw();
+  ro = new ResizeObserver(() => draw()); ro.observe($('#fighead')); // the heading is as wide as the chart and its height does not depend on it
+}
+
+// ---------- controls ----------
+function sync(keep) { // keep: leave the data box alone, so a typed, unbuilt edit survives a settings change
+  const mode = S.mode, m = S[mode], M = MODES[mode];
+  $$('#tabs button').forEach(b => { const on = b.dataset.k === mode; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  $('#panel').setAttribute('aria-labelledby', 'tab-' + mode);
+  $$('#set [data-for]').forEach(f => { f.hidden = !f.dataset.for.split(' ').includes(mode); });
+  if (mode !== 'walk') { $('#lb0').value = m.lb0; $('#lb1').value = m.lb1; }
+  $(S.pvm.measure === 'margin' ? '#mMar' : '#mRev').checked = true;
+  $('#combine').checked = S.pvm.combine;
+  $(S.ru.evm ? '#cEvm' : '#cStd').checked = true;
+  $('#matA').value = S.flux.matAmount.toLocaleString('en-US'); $('#matP').value = S.flux.matPct;
+  $(S.walk.higherFav ? '#dFav' : '#dUnf').checked = true;
+  $('#unit').value = S.unit; $('#dec').value = S.dec; $('#topn').value = S.topN;
+  $('#walkf').hidden = mode !== 'walk';
+  $('#wsl').value = S.walk.start.label; $('#wsv').value = S.walk.start.value; $('#wel').value = S.walk.end.label; $('#wev').value = S.walk.end.value;
+  if (!keep) $('#txt').value = m.text;
+  $('#txt').placeholder = M.ph;
+  $('#txtLab').textContent = `Data for ${M.tab}`;
+  $('#cols').innerHTML = M.cols.map(([k, d]) => `<dt>${esc(k)}</dt><dd>${esc(d)}</dd>`).join('');
+}
+// Take new text into the current mode: pick up labels the headers imply, then repaint.
+function load(text) {
+  const mode = S.mode, m = S[mode];
+  if (mode === 'flux' && !m.rows) m.rows = C.read(mode, m.text).rows; // the last read that built a bridge
+  m.text = text; m.sample = text === C.SAMPLES[mode];
+  const rd = C.read(mode, text);
+  if (!rd.errors.length) {
+    if (mode !== 'walk') { if (rd.labels.base) m.lb0 = rd.labels.base; if (rd.labels.actual) m.lb1 = rd.labels.actual; }
+    if (mode === 'ru' && rd.labels.base) m.evm = rd.labels.base === 'Earned';
+    if (mode === 'flux') { const k = C.keepNotes(m.notes, m.rows, rd.rows); m.notes = k.notes; m.cleared = k.cleared; m.rows = rd.rows; }
+    if (mode === 'walk') for (const k of ['start', 'end']) m[k] = rd.meta[k] ? {label: rd.meta[k].label, value: rd.meta[k].value == null ? '' : String(rd.meta[k].value)} : {label: k === 'start' ? 'Start' : 'End', value: ''};
+  }
+  sync(); render();
+}
+function setMode(mode, push) {
+  if (!MODES[mode]) mode = 'pvm';
+  S.mode = mode;
+  if (push) { try { history.replaceState(null, '', '#' + MODES[mode].id); } catch (e) { location.hash = MODES[mode].id; } }
+  sync(); render();
+}
+async function readFile(file) {
+  if (!file) return;
+  const refuse = (msg, fix) => paintMsgs({m: S[S.mode], rd: {errors: [{msg, fix}], warnings: [], ignored: [], rows: []}}); // the bridge on screen stays as it is
+  if (/\.(xlsx?|xlsm|xlsb|numbers|ods)$/i.test(file.name)) return refuse('Workbooks cannot be read directly.', 'Copy the cells in Excel and paste them into the box, or save the sheet as CSV.');
+  if (file.size > 5e6) return refuse('That file is larger than 5 MB.', 'Paste only the rows you need.');
+  load(await file.text());
+}
+
+$('#tabs').innerHTML = ORDER.map(k => `<button type="button" role="tab" id="tab-${k}" data-k="${k}" aria-controls="panel">${esc(MODES[k].tab)}</button>`).join('');
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.k, true); });
+$('#tabs').addEventListener('keydown', e => {
+  const at = ORDER.indexOf(S.mode), to = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: ORDER.length - 1}[e.key];
+  if (to == null) return;
+  e.preventDefault();
+  setMode(ORDER[(to + ORDER.length) % ORDER.length], true);
+  $('#tab-' + S.mode).focus();
+});
+window.addEventListener('hashchange', () => { const k = ORDER.find(x => MODES[x].id === location.hash.slice(1)); if (k && k !== S.mode) setMode(k); });
+
+$('#set').addEventListener('change', e => {
+  const t = e.target, m = S[S.mode];
+  if (t.id === 'lb0') m.lb0 = t.value.trim() || 'Base';
+  else if (t.id === 'lb1') m.lb1 = t.value.trim() || 'Actual';
+  else if (t.name === 'measure') S.pvm.measure = t.value;
+  else if (t.id === 'combine') S.pvm.combine = t.checked;
+  else if (t.name === 'conv') { S.ru.evm = t.value === 'evm'; if (S.ru.evm) S.ru.lb0 = 'Earned'; else if (S.ru.lb0 === 'Earned') S.ru.lb0 = 'Budget'; }
+  else if (t.id === 'matA' || t.id === 'matP') { const n = C.parseNumber(t.value.replace('%', '')); if (n != null && !Number.isNaN(n) && n >= 0) S.flux[t.id === 'matA' ? 'matAmount' : 'matPct'] = n; }
+  else if (t.name === 'dir') S.walk.higherFav = t.value === 'fav';
+  else if (t.id === 'unit') S.unit = t.value;
+  else if (t.id === 'dec') S.dec = t.value;
+  else if (t.id === 'topn') S.topN = Math.max(3, Math.min(20, Math.round(+t.value) || 8));
+  sync(true); render();
+});
+$('#walkf').addEventListener('change', () => {
+  S.walk.start = {label: $('#wsl').value, value: $('#wsv').value}; S.walk.end = {label: $('#wel').value, value: $('#wev').value};
+  render();
+});
+$('#txt').addEventListener('paste', () => setTimeout(() => load($('#txt').value), 0));
+$('#txt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) load($('#txt').value); });
+$('#file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
+const inp = $('#inp');
+inp.addEventListener('dragover', e => { e.preventDefault(); inp.classList.add('over'); });
+inp.addEventListener('dragleave', () => inp.classList.remove('over'));
+inp.addEventListener('drop', e => { e.preventDefault(); inp.classList.remove('over'); readFile(e.dataTransfer.files[0]); });
+
+document.addEventListener('input', e => { // typing an explanation updates the commentary only, so the box keeps focus
+  if (!e.target.classList.contains('why')) return;
+  S.flux.notes.set(e.target.dataset.acct, e.target.value);
+  paintCommentary();
+});
+document.addEventListener('click', async e => {
+  const x = e.target.closest('.exp'), all = e.target.closest('[data-all]');
+  if (x) { const open = x.getAttribute('aria-expanded') !== 'true'; x.setAttribute('aria-expanded', open); $$(`tr[data-p="${x.dataset.x}"]`).forEach(r => { r.hidden = !open || r.hasAttribute('data-more'); }); return; }
+  if (all && all.tagName === 'BUTTON') {
+    const p = all.dataset.all;
+    all.closest('tr').remove();
+    $$(`tr[data-p="${p}"]`).forEach(r => { r.hidden = false; r.removeAttribute('data-more'); });
+    $(`.exp[data-x="${p}"]`).focus();
+    return;
+  }
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act, mode = S.mode, name = `bridge-${MODES[mode].id}`;
+  try {
+    if (act === 'go') { $('#data').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); $('#txt').focus({preventScroll: true}); }
+    else if (act === 'build') load($('#txt').value);
+    else if (act === 'file') $('#file').click();
+    else if (act === 'sample') load(C.SAMPLES[mode]);
+    else if (act === 'template') { $('#txt').value = C.TEMPLATES[mode]; load(C.TEMPLATES[mode]); $('#txt').focus(); }
+    else if (act === 'dltemplate') download(`${name}-template.csv`, 'text/csv', C.TEMPLATES[mode]);
+    else if (act === 'copycmt') await copyText(view.commentary, b);
+    else if (act === 'copydrv') await copyText(C.toTSV(gridRows(view.drivers)), b);
+    else if (act === 'copydet') await copyText(C.toTSV(gridRows(view.detail)), b);
+    else if (act === 'csvdrv') download(`${name}-drivers.csv`, 'text/csv', C.toCSV(gridRows(view.drivers)));
+    else if (act === 'csvdet') download(`${name}-detail.csv`, 'text/csv', C.toCSV(gridRows(view.detail)));
+    else if (act === 'svg') download(`${name}.svg`, 'image/svg+xml', exportSVG().text);
+    else if (act === 'copysvg') await copyText(exportSVG().text, b);
+    else if (act === 'png') download(`${name}.png`, 'image/png', await png());
+    else if (act === 'copyimg') { await navigator.clipboard.write([new ClipboardItem({'image/png': png()})]); flash(b, 'Copied'); }
+    else if (act === 'print') window.print();
+  } catch (err) { flash(b, act === 'copyimg' ? 'Not allowed here' : 'That did not work'); }
+});
+
+for (const k of ORDER) { S[k].text = C.SAMPLES[k]; S[k].sample = true; }
+{ const w = C.read('walk', C.SAMPLES.walk).meta; for (const k of ['start', 'end']) S.walk[k] = {label: w[k].label, value: String(w[k].value)}; }
+S.mode = ORDER.find(k => MODES[k].id === location.hash.slice(1)) || 'pvm';
+// On a phone the settings start folded so the answer is on the first screen; on a wide screen they are always open.
+const narrow = matchMedia('(max-width:600px)'), fold = () => { $('#setd').open = !narrow.matches; };
+fold(); narrow.addEventListener('change', fold);
+window.addEventListener('beforeprint', () => draw(900)); // drawn for a 900px figure and scaled to the page, so ten bars stay upright and the headline and chart share page one
+window.addEventListener('afterprint', () => draw());
+// On a phone the main button floats in thumb reach and steps aside once the data box is on screen.
+new IntersectionObserver(es => document.body.classList.toggle('atdata', es[es.length - 1].isIntersecting)).observe($('#data'));
+sync(); render();
+}
+</script>
+</body>
+</html>

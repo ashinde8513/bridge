@@ -1,0 +1,10 @@
+label,amount,category
+Prior EAC (October),48200000,start
+"Labor hours growth, avionics",1150000,Labor
+Labor rate increase,380000,Labor
+Late valve subcontract,620000,Subcontract
+Added thermal test (scope change),450000,Scope
+Harness connector prices,140000,Material
+Software reuse risk retired,-510000,Risk
+Travel and other direct cost underrun,-95000,Other direct cost
+Current EAC (November),50400000,end
