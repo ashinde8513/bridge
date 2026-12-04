@@ -8,8 +8,8 @@ Last updated: 2026-12-04
 - Each type gives a headline slab with six tiles, an SVG waterfall, a driver table with drill-down, commentary built only from the numbers and the typed explanations, and a check line showing the residual. Exports are PNG at 2x, SVG, copy image, CSV, tab-separated copy and print.
 - `tests/bridge.test.js` holds 57 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
 - Every sample is invented: Northwind Components, Tamarack Instruments and the Dunlin-2 program.
-- The folder is a local git repository on `main` with no remote. Nothing has been pushed or published. Publication (a public GitHub repository, GitHub Pages and a card on resonance-ventures.com) waits for Arya's approval.
-- A private demo copy of the page exists as a Claude artifact, visible to Arya only. It is the same file with the Content-Security-Policy line removed, because the artifact host sets its own.
+- The folder is a local git repository on `main` with no remote. Nothing has been pushed or published. Publication (a public GitHub repository, GitHub Pages and a card on resonance-ventures.com) waits for the owner's approval.
+- A private demo copy of the page is kept outside this repository. It is the same file with the Content-Security-Policy line removed, because its host sets its own.
 
 ## Validation (2026-12-04)
 - `node --test` from the repository root: 57 tests, 57 pass, 0 fail, on Node 22 and Node 26. Expected values in the tests are worked out by hand.
@@ -21,7 +21,7 @@ Last updated: 2026-12-04
 - Exports were checked under the Content-Security-Policy with the download and clipboard calls stubbed: the PNG is 2000 by 1200 with a valid signature, the SVG is 1000 by 600, and the tables come out as numbers.
 - Offline check on the current build: opened from `file://` in headless Chrome with name resolution blocked, the page renders, the chart is drawn and nothing is logged.
 - Print check on the current build: printed to PDF from headless Chrome (3 pages). The text holds no NaN or undefined and no buttons.
-- Not verified: a real file download and a real clipboard write in a desktop browser; an exported file opened in Excel; Safari and Firefox; the real print dialog; a double-click from Finder; the page inside the real artifact viewer; the workflow on GitHub, which has never run; a screen reader pass; chart redraw on a live window resize.
+- Not verified: a real file download and a real clipboard write in a desktop browser; an exported file opened in Excel; Safari and Firefox; the real print dialog; a double-click from Finder; the private demo copy inside its host's viewer; the workflow on GitHub, which has never run; a screen reader pass; chart redraw on a live window resize.
 
 ## Decisions that differ from the build spec
 - The account flux bridge keeps the largest steps (8 by default) and every line over the thresholds. The spec asked for the material lines only, but that hid a $750K revenue beat inside Other.
@@ -33,7 +33,7 @@ Last updated: 2026-12-04
 - Percent columns export as percent numbers (4.08 for 4.08%), because a two-decimal fraction lost precision.
 - Semicolon-separated files are refused with a hint, since decimal commas could be misread silently.
 - On a phone the settings start folded and the main button floats at the bottom of the screen.
-- Inside a frame (an artifact) the download and print buttons are hidden and Copy SVG code is offered instead.
+- Inside an embedding frame the download and print buttons are hidden and Copy SVG code is offered instead.
 - No web font is loaded, because the page may not make network requests. Manrope is used where it is installed.
 
 ## Known limits
@@ -52,7 +52,7 @@ Last updated: 2026-12-04
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. Arya decides on publication. On approval: create the public repository `ashinde8513/bridge`, push `main`, confirm the `test` workflow passes on GitHub, turn on GitHub Pages for `main`, open the live page and check that each sample renders with no console errors, then add the Bridge card to resonance-ventures.com.
+1. The owner decides on publication. On approval: create the public repository `ashinde8513/bridge`, push `main`, confirm the `test` workflow passes on GitHub, turn on GitHub Pages for `main`, open the live page and check that each sample renders with no console errors, then add the Bridge card to resonance-ventures.com.
 2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome.
 3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
 4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
