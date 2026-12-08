@@ -729,111 +729,182 @@ test('a note is cleared when a line changes type, or when any line sharing its n
   assert.deepEqual([[...k.notes], k.cleared], [[['Same', 'Kept']], 2]);
 });
 
-// Sum rows. A row ties when every amount it states equals the sum over the rows since the last total (a subtotal) or over every other row (a grand total).
-const sumLeftOut = (name, n, where = 'above') => `“${name}” equals the sum of the ${n} rows ${where} it, so it was left out as a total. Rename it if it is a driver.`;
-const sumKept = (name, n) => `“${name}” equals the sum of the ${n} rows above it and is counted as a driver. If it is a total, remove it.`;
+// Sum rows. A row ties when every figure it states equals the sum of the members (rows whose names hold no total word) in a window: back to the
+// start or to an earlier total, forward to the end or to a later total, or every other row; within half a rounding unit per summed row, or 0.1%.
+const out = (name, where, diff = '') => `“${name}” equals ${where}, so it was left out as a total.${diff} Rename it if it is a driver.`;
+const kept = (name, where, diff = '') => `“${name}” equals ${where} and is counted as a driver.${diff} If it is a total, remove it.`;
+const word = name => `“${name}” holds the word total and is counted as a driver. If it is a total, remove it.`;
 const ends = B => [B.start, B.end];
+const pvmB = rd => ends(C.bridge(C.pvm(rd.rows), {}));
 
-test('price, volume and mix: a row equal to the sum of the others goes when its name says total, and is named when it does not', () => {
-  // A: 100 units at 10 = 1,000 base, 120 at 11 = 1,320 actual. B: 50 at 40 = 2,000, 40 at 38 = 1,520. Bridge 3,000 to 2,840.
-  // The sum row: units 150 and 160, revenue 3,000 and 2,840, so its prices are the averages 20 and 17.75 and are not compared.
-  const base = 'item,base_units,base_price,actual_units,actual_price\nA,100,10,120,11\nB,50,40,40,38\n';
-  for (const name of ['Total', 'Grand Total', 'Company total', 'All products', 'Total company', 'Sum', 'TOTAL REVENUE', 'Program total']) {
-    const rd = C.read('pvm', base + `${name},150,20,160,17.75\n`);
-    assert.deepEqual([rd.errors, rd.rows.map(r => r.item), rd.warnings], [[], ['A', 'B'], [{row: 4, msg: sumLeftOut(name, 2)}]], name);
-    assert.deepEqual(ends(C.bridge(C.pvm(rd.rows), {})), [3000, 2840], name);
+test('sum rows: a strong word leaves a tying row out, a weak word needs three figures, an ordinary name is kept and named', () => {
+  // Price columns: A 100 at 10 = 1,000 to 120 at 11 = 1,320. B 50 at 40 = 2,000 to 40 at 38 = 1,520. The sum row's prices 20 and 17.75 are
+  // averages, so its revenue is worked out, not stated, and only units are compared: 150 = 100 + 50 and 160 = 120 + 40. Two figures.
+  const priced = 'item,base_units,base_price,actual_units,actual_price\nA,100,10,120,11\nB,50,40,40,38\n';
+  for (const name of ['Total', 'Grand Total', 'Company total', 'Total company', 'TOTAL REVENUE', 'Program total']) {
+    const rd = C.read('pvm', priced + `${name},150,20,160,17.75\n`);
+    assert.deepEqual([rd.errors, rd.rows.map(r => r.item), rd.warnings], [[], ['A', 'B'], [{row: 4, msg: out(name, 'the sum of rows 2 to 3')}]], name);
+    assert.deepEqual(pvmB(rd), [3000, 2840], name);
   }
-  // The same figures under an ordinary name stay a driver and are named. Counted, the bridge doubles: 6,000 to 5,680.
-  const kept = C.read('pvm', base + 'Widgets,150,20,160,17.75\n');
-  assert.deepEqual([kept.rows.map(r => r.item), kept.warnings], [['A', 'B', 'Widgets'], [{row: 4, msg: sumKept('Widgets', 2)}]]);
-  assert.deepEqual(ends(C.bridge(C.pvm(kept.rows), {})), [6000, 5680]);
-  // A total row whose price cells are blank: units 150 and 160 tie, the blank revenue is not compared, and the row goes without an error.
-  const blank = C.read('pvm', base + 'Company total,150,,160,\n');
-  assert.deepEqual([blank.errors, blank.rows.map(r => r.item), blank.warnings], [[], ['A', 'B'], [{row: 4, msg: sumLeftOut('Company total', 2)}]]);
-  // Under an ordinary name it stays, is named, and its missing prices are reported as today.
-  const odd = C.read('pvm', base + 'Widgets,150,,160,\n');
-  assert.deepEqual([odd.errors.map(e => [e.row, e.col]), odd.warnings], [[[4, 'base_price'], [4, 'actual_price']], [{row: 4, msg: sumKept('Widgets', 2)}]]);
-  // Two equal rows are not a row and its total, whatever the second is called: a sum needs two rows or more.
-  for (const name of ['A again', 'All A']) {
-    const two = C.read('pvm', `item,base_units,base_price,actual_units,actual_price\nA,100,10,120,11\n${name},100,10,120,11\n`);
-    assert.deepEqual([two.rows.length, two.warnings], [2, []], name);
+  // Weak words on two figures, and an ordinary name: kept and named. Counted, the bridge doubles: 150 × 20 = 3,000 more base, 160 × 17.75 = 2,840 more actual.
+  for (const name of ['All products', 'Sum', 'Widgets']) {
+    const rd = C.read('pvm', priced + `${name},150,20,160,17.75\n`);
+    assert.deepEqual([rd.rows.length, rd.warnings], [3, [{row: 4, msg: kept(name, 'the sum of rows 2 to 3')}]], name);
+    assert.deepEqual(pvmB(rd), [6000, 5680], name);
   }
+  // Revenue columns state four figures: 150 and 3,000 to 160 and 2,840. Now a weak word is enough; an ordinary name still is not.
+  const stated = 'item,base_units,base_revenue,actual_units,actual_revenue\nA,100,1000,120,1320\nB,50,2000,40,1520\n';
+  for (const name of ['All products', 'Group A', 'Sum']) {
+    const rd = C.read('pvm', stated + `${name},150,3000,160,2840\n`);
+    assert.deepEqual([rd.rows.length, rd.warnings], [2, [{row: 4, msg: out(name, 'the sum of rows 2 to 3')}]], name);
+  }
+  assert.deepEqual(C.read('pvm', stated + 'Widgets,150,3000,160,2840\n').warnings, [{row: 4, msg: kept('Widgets', 'the sum of rows 2 to 3')}]);
+  // A total in the middle sums every other row: A + B + C + D. C 10, 50 to 10, 60. D 30, 150 to 20, 100. So 190, 3,200 to 190, 3,000.
+  const mid = C.read('pvm', stated + 'Company total,190,3200,190,3000\nC,10,50,10,60\nD,30,150,20,100\n');
+  assert.deepEqual([mid.rows.length, mid.warnings], [4, [{row: 4, msg: out('Company total', 'the sum of the other 4 rows')}]]);
+  // Two equal rows are not a row and its total, unless the second says total at its end (see the one-row group test).
+  for (const name of ['A again', 'All A']) assert.deepEqual(C.read('pvm', priced.split('B,')[0] + `${name},100,10,120,11\n`).warnings, [], name);
 });
 
-test('price, volume and mix: subtotals in the middle and a grand total at the end are all left out', () => {
-  // Units and revenue: A 100, 1,000 to 120, 1,320. B 50, 2,000 to 40, 1,520. East = A + B = 150, 3,000 to 160, 2,840.
-  // C 10, 50 to 10, 60. D 30, 150 to 20, 100. West = C + D = 40, 200 to 30, 160. Company = A + B + C + D = 190, 3,200 to 190, 3,000.
-  const rd = C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nA,100,1000,120,1320\nB,50,2000,40,1520\nEast combined,150,3000,160,2840\n' +
-    'C,10,50,10,60\nD,30,150,20,100\nWest combined,40,200,30,160\nCompany total,190,3200,190,3000\n');
-  assert.deepEqual([rd.errors, rd.rows.map(r => r.item)], [[], ['A', 'B', 'C', 'D']]);
-  assert.deepEqual(rd.warnings, [{row: 4, msg: sumLeftOut('East combined', 2)}, {row: 7, msg: sumLeftOut('West combined', 2)}, {row: 8, msg: sumLeftOut('Company total', 4)}]);
-  assert.deepEqual(ends(C.bridge(C.pvm(rd.rows), {})), [3200, 3000]);
-  // A grand total on top is matched against the rows below it.
-  const top = C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nAll products,150,3000,160,2840\nA,100,1000,120,1320\nB,50,2000,40,1520\n');
-  assert.deepEqual([top.rows.map(r => r.item), top.warnings], [['A', 'B'], [{row: 2, msg: sumLeftOut('All products', 2, 'below')}]]);
+test('sum rows: prices are not compared, so a total with an average price is found by its units', () => {
+  // Bolt 1,000 at 0.25 = 250 to 1,200 at 0.27 = 324. Nut 5,000 at 0.10 = 500 to 5,600 at 0.11 = 616. Washer 3,000 at 0.05 = 150 to 2,900 at 0.06 = 174.
+  // Total units 9,000 and 9,700. Revenue 900 and 1,114, so the average prices are 0.10 and 0.1148..., shown as 0.11: 9,700 × 0.11 = 1,067, 4% short.
+  const rd = C.read('pvm', 'item,base_units,base_price,actual_units,actual_price\nBolt,1000,0.25,1200,0.27\nNut,5000,0.10,5600,0.11\nWasher,3000,0.05,2900,0.06\nCompany total,9000,0.10,9700,0.11\n');
+  assert.deepEqual([rd.rows.length, rd.warnings], [3, [{row: 5, msg: out('Company total', 'the sum of rows 2 to 4')}]]);
+  const B = pvmB(rd); near(B[0], 900, 'base'); near(B[1], 1114, 'actual');
 });
 
-test('rate and usage: a sum row is found by quantity and amount', () => {
-  // A 100 hours, 5,000 to 110 hours, 5,720. B 200 hours, 8,000 to 190 hours, 7,790. Sum: 300 hours, 13,000 to 300 hours, 13,510.
-  const base = 'item,base_qty,base_amount,actual_qty,actual_amount\nA,100,5000,110,5720\nB,200,8000,190,7790\n';
-  const out = C.read('ru', base + 'Group total,300,13000,300,13510\n');
-  assert.deepEqual([out.errors, out.rows.map(r => r.item), out.warnings], [[], ['A', 'B'], [{row: 4, msg: sumLeftOut('Group total', 2)}]]);
-  assert.deepEqual(ends(C.bridge(C.rateUsage(out.rows), {})), [13000, 13510]);
-  // Under an ordinary name it is kept and named: 26,000 to 27,020.
-  const kept = C.read('ru', base + 'Engineering,300,13000,300,13510\n');
-  assert.deepEqual([kept.rows.length, kept.warnings], [3, [{row: 4, msg: sumKept('Engineering', 2)}]]);
-  assert.deepEqual(ends(C.bridge(C.rateUsage(kept.rows), {})), [26000, 27020]);
-  // Two equal rows: no total.
-  assert.deepEqual(C.read('ru', 'item,base_qty,base_amount,actual_qty,actual_amount\nA,100,5000,110,5720\nA copy,100,5000,110,5720\n').warnings, []);
+test('sum rows: a row that says total and does not tie is still named', () => {
+  // Rent 120,000 + Insurance 51,000 = 171,000, and 120,000 + 52,000 = 172,000. Admin total says 171,400 and 172,300: 400 and 300 off. The base
+  // column is in hundreds (171,400), so two rows allow 2 × 50 = 100, and 0.1% of 171,000 is 171. Both are under 400: no tie, and a note.
+  // Production total = 400,000 + 30,000 and 460,000 + 35,000; People total = 45,000 + 12,000 and 62,000 + 9,000: each sums back to the total before it.
+  const rd = C.read('flux', 'account,type,base,actual\nRent,expense,120000,120000\nInsurance,expense,51000,52000\nAdmin total,expense,171400,172300\n' +
+    'Materials,expense,400000,460000\nFreight,expense,30000,35000\nProduction total,expense,430000,495000\nTravel,expense,45000,62000\nTraining,expense,12000,9000\nPeople total,expense,57000,71000\n');
+  assert.deepEqual(rd.warnings, [{row: 4, msg: word('Admin total')}, {row: 7, msg: out('Production total', 'the sum of rows 5 to 6')}, {row: 10, msg: out('People total', 'the sum of rows 8 to 9')}]);
+  // Counted: 120,000 + 51,000 + 171,400 + 400,000 + 30,000 + 45,000 + 12,000 = 829,400, and 120,000 + 52,000 + 172,300 + 460,000 + 35,000 + 62,000 + 9,000 = 910,300.
+  assert.deepEqual(ends(C.bridge(C.flux(rd.rows), {})), [829400, 910300]);
+  // Units tie (150 and 160) but revenue does not (9,999 against 2,840): no tie, and a note.
+  assert.deepEqual(C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nA,100,1000,120,1320\nB,50,2000,40,1520\nCompany total,150,3000,160,9999\n').warnings, [{row: 4, msg: word('Company total')}]);
+  // Section totals over rows that are not next to each other: East 100 + 300 = 400 and 110 + 330 = 440, West 200 + 400 and 190 + 420. No window holds them.
+  const apart = C.read('flux', 'account,type,base,actual\nEast 1,expense,100,110\nWest 1,expense,200,190\nEast 2,expense,300,330\nWest 2,expense,400,420\nEast total,expense,400,440\nWest total,expense,600,610\n');
+  assert.deepEqual([apart.rows.length, apart.warnings], [6, [{row: 6, msg: word('East total')}, {row: 7, msg: word('West total')}]]);
+  // In a walk too: 60 + 40 = 100, not 98. The amounts are in ones, so two rows allow 2 × 0.5 = 1.
+  assert.deepEqual(C.read('walk', 'label,amount,category\nStart,1000,start\nLabor hours,60,\nLabor rate,40,\nLabor total,98,\nEnd,1198,end\n').warnings, [{row: 5, msg: word('Labor total')}]);
 });
 
-test('account flux: sum rows are found by base and actual, with negative amounts, and a row of zeros is never one', () => {
-  // Revenue 1,000 + 200 = 1,200 to 1,100 + 150 = 1,250. Cost of sales 400 + 50 = 450 to 450 + 70 = 520. All four: 1,650 to 1,770.
-  const head = 'account,type,budget,actual\nProduct revenue,revenue,1000,1100\nService revenue,revenue,200,150\nRevenue combined,revenue,1200,1250\nMaterials,expense,400,450\nFreight,expense,50,70\n';
-  const rd = C.read('flux', head + 'Cost of sales sum,expense,450,520\nAll accounts,,1650,1770\n');
-  assert.deepEqual([rd.errors, rd.rows.map(r => r.account)], [[], ['Product revenue', 'Service revenue', 'Materials', 'Freight']]);
-  assert.deepEqual(rd.warnings, [{row: 4, msg: sumLeftOut('Revenue combined', 2)}, {row: 7, msg: sumLeftOut('Cost of sales sum', 2)}, {row: 8, msg: sumLeftOut('All accounts', 4)}]);
-  assert.deepEqual(ends(C.bridge(C.flux(rd.rows), {})), [750, 730]); // 1,200 - 450 to 1,250 - 520
-  // Rent happens to equal Materials + Freight: it stays and is named. A grand total that includes Rent, 2,100 to 2,290, is still found.
-  const rent = C.read('flux', head + 'Rent,expense,450,520\nAll accounts,,2100,2290\n');
-  assert.deepEqual(rent.rows.map(r => r.account), ['Product revenue', 'Service revenue', 'Materials', 'Freight', 'Rent']);
-  assert.deepEqual(rent.warnings, [{row: 4, msg: sumLeftOut('Revenue combined', 2)}, {row: 7, msg: sumKept('Rent', 2)}, {row: 8, msg: sumLeftOut('All accounts', 5)}]);
-  // Negative amounts: -50 + 30 = -20 and -40 + 10 = -30. Revenue only, so the bridge runs -20 to -30.
-  const neg = C.read('flux', 'account,type,budget,actual\nRefunds,revenue,-50,-40\nSales,revenue,30,10\nAll lines,revenue,-20,-30\n');
-  assert.deepEqual([neg.rows.map(r => r.account), neg.warnings], [['Refunds', 'Sales'], [{row: 4, msg: sumLeftOut('All lines', 2)}]]);
+test('sum rows: one missed or chance tie does not hide the next total', () => {
+  // Utilities 15,000 = Rent 10,000 + Insurance 5,000 by chance: named, but it does not end the section. Admin total sums back to the start:
+  // base 10,000 + 5,000 + 15,000 + 4,000 = 34,000; actual 10,000 + 5,000 + 15,000 + 6,000 = 36,000.
+  // Production total = Materials + Freight: 400,000 + 30,000 = 430,000 and 460,000 + 35,000 = 495,000.
+  const rd = C.read('flux', 'account,type,base,actual\nRent,expense,10000,10000\nInsurance,expense,5000,5000\nUtilities,expense,15000,15000\nTravel,expense,4000,6000\n' +
+    'Admin total,expense,34000,36000\nMaterials,expense,400000,460000\nFreight,expense,30000,35000\nProduction total,expense,430000,495000\n');
+  assert.deepEqual(rd.rows.map(r => r.account), ['Rent', 'Insurance', 'Utilities', 'Travel', 'Materials', 'Freight']);
+  assert.deepEqual(rd.warnings, [{row: 4, msg: kept('Utilities', 'the sum of rows 2 to 3')}, {row: 6, msg: out('Admin total', 'the sum of rows 2 to 5')}, {row: 9, msg: out('Production total', 'the sum of rows 7 to 8')}]);
+  // Walk: Valve 77,242 is within 0.1% of -3,608 + 80,888 = 77,280, a chance tie with no note. Labor total 157,300 = -3,608 + 80,888 + 77,242 + 2,778 still goes.
+  const w = C.read('walk', 'label,amount,category\nStart,1000000,start\nLabor growth,-3608,\nRate increase,80888,\nValve subcontract,77242,\nThermal test,2778,\nLabor total,157300,\nEnd,1157300,end\n');
+  assert.deepEqual([w.rows.length, w.warnings], [4, [{row: 7, msg: out('Labor total', 'the sum of rows 3 to 6')}]]);
+  assert.equal(C.walk(w.meta.start.value, w.rows, w.meta.end.value).unexplained, 0);
+  // A walk subtotal row ends a section: B total 50 = 30 + 20. Start 1,000 + 100 + 50 + 30 + 20 = 1,200, the end.
+  const e = C.read('walk', 'label,amount,category\nStart,1000,start\nA1,100,\nA2,50,\nAfter A,,subtotal\nB1,30,\nB2,20,\nB total,50,\nEnd,1200,end\n');
+  assert.deepEqual([e.rows.length, e.warnings], [5, [{row: 8, msg: out('B total', 'the sum of rows 6 to 7')}]]);
+  assert.equal(C.walk(e.meta.start.value, e.rows, e.meta.end.value).unexplained, 0);
+});
+
+test('sum rows: a one-row group goes when its name ends with total', () => {
+  // East total = Rotor + Valve: 150, 3,000 to 160, 2,840. North total = Pump alone: 20, 100 to 25, 130. West total = Seal + Filter: 380, 1,540 to 370, 1,633.
+  const rd = C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nRotor,100,1000,120,1320\nValve,50,2000,40,1520\nEast total,150,3000,160,2840\n' +
+    'Pump,20,100,25,130\nNorth total,20,100,25,130\nSeal,300,900,280,868\nFilter,80,640,90,765\nWest total,380,1540,370,1633\n');
+  assert.deepEqual(rd.rows.map(r => r.item), ['Rotor', 'Valve', 'Pump', 'Seal', 'Filter']);
+  assert.deepEqual(rd.warnings, [{row: 4, msg: out('East total', 'the sum of rows 2 to 3')}, {row: 6, msg: out('North total', 'row 5')}, {row: 9, msg: out('West total', 'the sum of rows 7 to 8')}]);
+  // Base 1,000 + 2,000 + 100 + 900 + 640 = 4,640; actual 1,320 + 1,520 + 130 + 868 + 765 = 4,603.
+  assert.deepEqual(pvmB(rd), [4640, 4603]);
+  // The word is not at the end: kept and named.
+  assert.deepEqual(C.read('flux', 'account,type,base,actual\nRent,expense,100,120\nRent total adjustment,expense,100,120\n').warnings, [{row: 3, msg: kept('Rent total adjustment', 'row 2')}]);
+});
+
+test('sum rows: nested totals tie at every level, above or below their rows', () => {
+  // A total = 100 + 200 = 300 and 110 + 190 = 300. East total = A1 + A2 + A3 = 350 and 360. West total = 400 + 500 = 900 and 420 + 480 = 900.
+  // Grand total = 350 + 900 = 1,250 and 360 + 900 = 1,260, the totals between not counted.
+  const rd = C.read('flux', 'account,type,base,actual\nA1,expense,100,110\nA2,expense,200,190\nA total,expense,300,300\nA3,expense,50,60\nEast total,expense,350,360\n' +
+    'Z1,expense,400,420\nZ2,expense,500,480\nWest total,expense,900,900\nGrand total,expense,1250,1260\n');
+  assert.deepEqual(rd.rows.map(r => r.account), ['A1', 'A2', 'A3', 'Z1', 'Z2']);
+  assert.deepEqual(rd.warnings, [{row: 4, msg: out('A total', 'the sum of rows 2 to 3')}, {row: 6, msg: out('East total', 'the sum of the rows from 2 to 5 that are not totals')},
+    {row: 9, msg: out('West total', 'the sum of rows 7 to 8')}, {row: 10, msg: out('Grand total', 'the sum of the rows from 2 to 8 that are not totals')}]);
+  assert.deepEqual(ends(C.bridge(C.flux(rd.rows), {})), [1250, 1260]);
+  // A grand total on top sums forward; each section total sums back to the total above it. Units and revenue as in the first test, C and D as in the middle case.
+  const top = C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nCompany total,190,3200,190,3000\nA,100,1000,120,1320\nB,50,2000,40,1520\nEast total,150,3000,160,2840\n' +
+    'C,10,50,10,60\nD,30,150,20,100\nWest total,40,200,30,160\n');
+  assert.deepEqual(top.warnings, [{row: 2, msg: out('Company total', 'the sum of the rows from 3 to 7 that are not totals')}, {row: 5, msg: out('East total', 'the sum of rows 3 to 4')}, {row: 8, msg: out('West total', 'the sum of rows 6 to 7')}]);
+  assert.deepEqual(pvmB(top), [3200, 3000]);
+  // Ordinary-named subtotals are kept and named; a grand total over them still sums back to the start without them.
+  const plain = C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nA,100,1000,120,1320\nB,50,2000,40,1520\nEast,150,3000,160,2840\n' +
+    'C,10,50,10,60\nD,30,150,20,100\nWest,40,200,30,160\nCompany,190,3200,190,3000\n');
+  assert.deepEqual(plain.warnings, [{row: 4, msg: kept('East', 'the sum of rows 2 to 3')}, {row: 7, msg: kept('West', 'the sum of rows 5 to 6')}, {row: 8, msg: out('Company', 'the sum of the rows from 2 to 7 that are not totals')}]);
+  // Counted: 1,000 + 2,000 + 3,000 + 50 + 150 + 200 = 6,400 and 1,320 + 1,520 + 2,840 + 60 + 100 + 160 = 6,000.
+  assert.deepEqual(pvmB(plain), [6400, 6000]);
+});
+
+test('sum rows: a rounded file ties within half a unit per summed row, and the note states the difference', () => {
+  // Figures in whole thousands. 12,000 + 25,000 + 31,000 = 68,000 and 15,000 + 24,000 + 30,000 = 69,000. Three rows allow 3 × 500 = 1,500;
+  // 0.1% of 68,000 is only 68. A total of 69,000 and 70,000 is 1,000 off on each side: a tie.
+  const head = 'account,type,budget,actual\nA,expense,12000,15000\nB,expense,25000,24000\nC,expense,31000,30000\n';
+  const rd = C.read('flux', head + 'Opex total,expense,69000,70000\n');
+  assert.deepEqual([rd.rows.length, rd.warnings], [3, [{row: 5, msg: out('Opex total', 'the sum of rows 2 to 4', ' The difference is 1,000 in budget and 1,000 in actual.')}]]);
+  assert.deepEqual(ends(C.bridge(C.flux(rd.rows), {})), [68000, 69000]);
+  // 2,000 off is more than 1,500: no tie, and the word is named.
+  assert.deepEqual(C.read('flux', head + 'Opex total,expense,70000,71000\n').warnings, [{row: 5, msg: word('Opex total')}]);
+  // The unit is at most 1,000: 600,000 + 400,000 = 1,000,000, and 1,100,000 is 100,000 off, more than 2 × 500 and 0.1%. No tie.
+  // "Program total" is counted and named. "Total" starts with Total, so it is left out by its name, as before, without the word "equals".
+  const big = 'account,type,budget,actual\nA,expense,600000,600000\nB,expense,400000,400000\n';
+  const prog = C.read('flux', big + 'Program total,expense,1100000,1100000\n');
+  assert.deepEqual([prog.rows.length, prog.warnings], [3, [{row: 4, msg: word('Program total')}]]);
+  assert.deepEqual(C.read('flux', big + 'Total,expense,1100000,1100000\n').warnings, [{row: 4, msg: '“Total” looks like a total, so it was left out. Rename it if it is a driver.'}]);
+  // Cents: 10.10 + 20.20 = 30.30 and 5.05 + 6.06 = 11.11; a total of 30.31 and 11.10 is within 2 × 0.005 = 0.01.
+  const cents = C.read('flux', 'account,type,budget,actual\nA,expense,10.10,5.05\nB,expense,20.20,6.06\nTotal,expense,30.31,11.10\n');
+  assert.deepEqual(cents.warnings, [{row: 4, msg: out('Total', 'the sum of rows 2 to 3', ' The difference is 0.01 in budget and −0.01 in actual.')}]);
+});
+
+test('sum rows: negative amounts, rows of zeros, and names that only look like totals', () => {
+  // -50 + 30 = -20 and -40 + 10 = -30. Revenue only, so the bridge runs -20 to -30.
+  const neg = C.read('flux', 'account,type,budget,actual\nRefunds,revenue,-50,-40\nSales,revenue,30,10\nLines total,revenue,-20,-30\n');
+  assert.deepEqual([neg.rows.map(r => r.account), neg.warnings], [['Refunds', 'Sales'], [{row: 4, msg: out('Lines total', 'the sum of rows 2 to 3')}]]);
   assert.deepEqual(ends(C.bridge(C.flux(neg.rows), {})), [-20, -30]);
-  // A row of zeros equals 50 - 50 and 20 - 20, but adds nothing: it is kept without a note, and it does not count toward the two rows a sum needs.
+  // A row of zeros equals 50 - 50 and 20 - 20 but adds nothing: no note. It does not count toward the two rows a sum needs either.
   assert.deepEqual(C.read('flux', 'account,type,budget,actual\nA,expense,50,20\nB,expense,-50,-20\nNothing,expense,0,0\n').warnings, []);
-  const zero = C.read('flux', 'account,type,budget,actual\nRent,expense,100,120\nNothing,expense,0,0\nGroup rent,expense,100,120\n');
-  assert.deepEqual([zero.rows.length, zero.warnings], [3, []]);
-});
-
-test('walk: a step named as a total that equals the steps above it is left out; an ordinary step is left to the end-row check', () => {
-  // 60 + 40 = 100. Start 1,000 and end 1,100 tie once Labor sum is left out.
-  const out = C.read('walk', 'label,amount,category\nStart,1000,start\nLabor hours,60,\nLabor rate,40,\nLabor sum,100,\nEnd,1100,end\n');
-  assert.deepEqual([out.rows.map(r => r.label), out.warnings], [['Labor hours', 'Labor rate'], [{row: 5, msg: sumLeftOut('Labor sum', 2)}]]);
-  assert.equal(C.walk(out.meta.start.value, out.rows, out.meta.end.value).unexplained, 0);
-  // Material 100 is a real step that happens to equal 60 + 40: kept without a note, and the end row shows the -100 gap as Unexplained.
-  const kept = C.read('walk', 'label,amount,category\nStart,1000,start\nLabor hours,60,\nLabor rate,40,\nMaterial,100,\nEnd,1100,end\n');
-  assert.deepEqual([kept.rows.length, kept.warnings], [3, []]);
-  assert.equal(C.walk(kept.meta.start.value, kept.rows, kept.meta.end.value).unexplained, -100);
-  // Two equal steps: no total.
-  assert.deepEqual(C.read('walk', 'label,amount\nLabor,50\nAll labor,50\n').rows.length, 2);
-});
-
-test('a remainder named All other is never a total, and a walk step is one only when it says total or sum', () => {
-  // Flux: All other, 1,200 and 1,250, equals product plus service revenue. It is a remainder, so it stays a driver and is named.
-  const rd = C.read('flux', 'account,type,budget,actual\nProduct revenue,revenue,1000,1100\nService revenue,revenue,200,150\nAll other,revenue,1200,1250\n');
-  assert.deepEqual([rd.rows.map(r => r.account), rd.warnings], [['Product revenue', 'Service revenue', 'All other'], [{row: 4, msg: sumKept('All other', 2)}]]);
-  // Walk: 60 + 40 = 100 by chance. These names are steps: 1,000 + 60 + 40 + 100 = 1,200 ties with nothing unexplained.
-  for (const name of ['All other', 'Group pricing', 'Company cars', 'All products']) {
-    const w = C.read('walk', `label,amount,category\nStart,1000,start\nPrice,60,\nVolume,40,\n${name},100,\nEnd,1200,end\n`);
-    assert.deepEqual([w.errors, w.rows.length, w.warnings], [[], 3, []], name);
+  assert.deepEqual(C.read('flux', 'account,type,budget,actual\nRent,expense,100,120\nNothing,expense,0,0\nGroup rent,expense,100,120\n').warnings, []);
+  // Real accounts with weak words: 10,000 + 5,000 = 15,000 by chance. On two figures each stays a driver and is named. Travel 4,200 puts the
+  // base column in hundreds, so Rent is not a chance total of the rows after it.
+  for (const name of ['Group A', 'Company cars', 'Lump sum bonus', 'Consolidated Edison', 'Sum insured', 'All other']) {
+    const f = C.read('flux', `account,type,base,actual\nRent,expense,10000,10000\nInsurance,expense,5000,5000\n${name},expense,15000,15000\nTravel,expense,4200,6300\n`);
+    assert.deepEqual([f.rows.length, f.warnings], [4, [{row: 4, msg: kept(name, 'the sum of rows 2 to 3')}]], name);
+    // Walk: 60,000 + 40,000 = 100,000. Kept, so 1,000,000 + 200,000 = 1,200,000 ties with the end. A weak word is named; "All other" is an ordinary step, with no note.
+    const w = C.read('walk', `label,amount,category\nStart,1000000,start\nLabor,60000,\nMaterial,40000,\n${name},100000,\nEnd,1200000,end\n`);
+    assert.deepEqual([w.rows.length, w.warnings], [3, name === 'All other' ? [] : [{row: 5, msg: kept(name, 'the sum of rows 3 to 4')}]], name);
     assert.equal(C.walk(w.meta.start.value, w.rows, w.meta.end.value).unexplained, 0, name);
   }
-  // A step that says total is still left out: 1,000 + 60 + 40 = 1,100.
-  const t = C.read('walk', 'label,amount,category\nStart,1000,start\nPrice,60,\nVolume,40,\nTotal change,100,\nEnd,1100,end\n');
-  assert.deepEqual([t.rows.map(r => r.label), t.warnings], [['Price', 'Volume'], [{row: 5, msg: sumLeftOut('Total change', 2)}]]);
+});
+
+test('sum rows: twenty notes of a kind, then one line, and a long paste stays fast', () => {
+  const cpu = f => { const t = process.cpuUsage(); const r = f(); const d = process.cpuUsage(t); return [r, (d.user + d.system) / 1000]; };
+  // 2,000 sections of ten steps, each with its total, and a company total: 2,001 totals. Twenty are listed and 1,981 counted in one line.
+  const lines = ['label,amount'], all = [];
+  for (let s = 0; s < 2000; s++) {
+    const sec = Array.from({length: 10}, (_, i) => (s * 10 + i) * 37 % 1000 - 300);
+    sec.forEach((a, i) => lines.push(`Step ${s * 10 + i},${a}`)); all.push(...sec);
+    lines.push(`Section ${s} total,${sec.reduce((x, y) => x + y, 0)}`);
+  }
+  lines.push(`Company total,${all.reduce((x, y) => x + y, 0)}`);
+  const [rd, ms] = cpu(() => C.read('walk', lines.join('\n')));
+  assert.equal(rd.rows.length, 20000);
+  assert.equal(rd.warnings.filter(w => w.row && w.msg.includes('left out as a total')).length, 20);
+  assert.deepEqual(rd.warnings.at(-1), {msg: '1981 more rows equal the sum of other rows, so they were left out as totals.'});
+  assert.ok(ms < 3000, `20,000 steps with totals read in ${ms} ms of CPU`);
+  // 10,002 rows of +100 and 10,000 of -100 sum to 200, so every +100 row equals all the others: thousands of ties, one line past twenty.
+  const adv = ['account,type,base,actual', ...Array.from({length: 20000}, (_, i) => `Acct ${i},expense,${i % 2 ? -100 : 100},${i % 2 ? -100 : 100}`), 'Acct x,expense,100,100', 'Acct y,expense,100,100'];
+  const [ra, ma] = cpu(() => C.read('flux', adv.join('\n')));
+  assert.equal(ra.rows.length, 20002);
+  assert.ok(ra.warnings.length <= 21 && /^\d+ more rows equal the sum of other rows and are counted as drivers/.test(ra.warnings.at(-1).msg));
+  assert.ok(ma < 3000, `20,002 tying rows read in ${ma} ms of CPU`);
 });
 
 test('the built-in samples and templates read as before: every row, no note', () => {
