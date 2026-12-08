@@ -821,6 +821,21 @@ test('walk: a step named as a total that equals the steps above it is left out; 
   assert.deepEqual(C.read('walk', 'label,amount\nLabor,50\nAll labor,50\n').rows.length, 2);
 });
 
+test('a remainder named All other is never a total, and a walk step is one only when it says total or sum', () => {
+  // Flux: All other, 1,200 and 1,250, equals product plus service revenue. It is a remainder, so it stays a driver and is named.
+  const rd = C.read('flux', 'account,type,budget,actual\nProduct revenue,revenue,1000,1100\nService revenue,revenue,200,150\nAll other,revenue,1200,1250\n');
+  assert.deepEqual([rd.rows.map(r => r.account), rd.warnings], [['Product revenue', 'Service revenue', 'All other'], [{row: 4, msg: sumKept('All other', 2)}]]);
+  // Walk: 60 + 40 = 100 by chance. These names are steps: 1,000 + 60 + 40 + 100 = 1,200 ties with nothing unexplained.
+  for (const name of ['All other', 'Group pricing', 'Company cars', 'All products']) {
+    const w = C.read('walk', `label,amount,category\nStart,1000,start\nPrice,60,\nVolume,40,\n${name},100,\nEnd,1200,end\n`);
+    assert.deepEqual([w.errors, w.rows.length, w.warnings], [[], 3, []], name);
+    assert.equal(C.walk(w.meta.start.value, w.rows, w.meta.end.value).unexplained, 0, name);
+  }
+  // A step that says total is still left out: 1,000 + 60 + 40 = 1,100.
+  const t = C.read('walk', 'label,amount,category\nStart,1000,start\nPrice,60,\nVolume,40,\nTotal change,100,\nEnd,1100,end\n');
+  assert.deepEqual([t.rows.map(r => r.label), t.warnings], [['Price', 'Volume'], [{row: 5, msg: sumLeftOut('Total change', 2)}]]);
+});
+
 test('the built-in samples and templates read as before: every row, no note', () => {
   for (const m of ['pvm', 'ru', 'flux', 'walk']) for (const [text, n] of [[C.SAMPLES[m], {pvm: 8, ru: 5, flux: 14, walk: 7}[m]], [C.TEMPLATES[m], 2]]) {
     const rd = C.read(m, text);

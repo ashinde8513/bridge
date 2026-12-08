@@ -351,7 +351,9 @@ function mapHeaders(mode, headers) {
 
 const TOTAL_ROW = /^(grand\s*)?(sub\s*)?totals?\b/i;
 // A row whose figures equal the sum of other rows is left out only when its name also says total, as a whole word.
-const TOTAL_WORD = /(^|[^a-z])((sub)?totals?|sums?|all|overall|combined|consolidated|company|group)([^a-z]|$)/i;
+const TOTAL_WORD = /(^|[^a-z])((sub)?totals?|sums?|all(?![^a-z]+others?([^a-z]|$))|overall|combined|consolidated|company|group)([^a-z]|$)/i; // "All other" is a remainder, not a total
+// A walk step has one figure, so round steps tie by chance (100 = 60 + 40): there only total, subtotal and sum say total.
+const WALK_TOTAL_WORD = /(^|[^a-z])((sub)?totals?|sums?)([^a-z]|$)/i;
 // A computed line is left out of account flux, typed or not: kept, it doubles the result without a word, while a row left out is named on the page.
 // Decorations do not save it: brackets, "$", "%", " - Total", "margin", "Adjusted", "before tax", "attributable to ...".
 // A name that only starts like one ("Net income tax") is left out too, unless its type says revenue or expense: then it is a real account.
@@ -401,7 +403,7 @@ function read(mode, text) {
   };
   const all = t.rows.slice(1).map(r => {
     const cell = k => has(k) ? (r.cells[idx[k]] || '') : '', name = cell(sc.name) || `Row ${r.line}`;
-    return {r, line: r.line, v: figures(r, cell), word: TOTAL_WORD.test(name),
+    return {r, line: r.line, v: figures(r, cell), word: (mode === 'walk' ? WALK_TOTAL_WORD : TOTAL_WORD).test(name),
       named: TOTAL_ROW.test(name) || (mode === 'flux' && isComputed(name, typeOf(cell('type')) || typeOf(cell('favorable_when'))))};
   });
   // Ties when every amount it states is the set's sum within half a cent or 0.1%. Two rows or more, so two equal rows are not a row and its total.
