@@ -180,7 +180,7 @@ textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SF
       <p>Copy the cells in Excel and paste them into the box, or drop a CSV file on it. The first row is the header. Nothing leaves this tab.</p>
       <h3 id="colsTitle">Columns this bridge reads</h3>
       <dl class="cols" id="cols"></dl>
-      <p class="note">Header names are matched loosely. “Plan units”, “units_plan” and “PY Units” all count as base units; “Actual” and “Current year” count as actual. Total rows are left out.</p>
+      <p class="note">Header names are matched loosely. “Plan units”, “units_plan” and “PY Units” all count as base units; “Actual” and “Current year” count as actual. A row that says total, or whose figures equal the sum of other rows, is left out or named in a note.</p>
     </div>
     <div class="inp" id="inp">
       <div class="walkf" id="walkf" hidden>
@@ -350,6 +350,24 @@ function mapHeaders(mode, headers) {
 }
 
 const TOTAL_ROW = /^(grand\s*)?(sub\s*)?totals?\b/i;
+// Words that say total. A row with a strong word that equals a sum is left out; one that does not stays and is named, so no total is counted in silence.
+// Weak words are common in real names ("Group A", "Lump sum bonus"), and in coarse figures a real line can equal two others exactly, so a weak
+// word never leaves a row out: a tie is named, as for an ordinary name. "All other" is a remainder.
+// A name that is only "Sum" is strong too; "sum" inside a longer name ("Lump sum bonus") is weak.
+const STRONG_WORD = /(^|[^a-z])(sub)?totals?([^a-z]|$)|^[^a-z]*sums?[^a-z]*$/i, STRONG_END = /(^|[^a-z])(sub)?totals?[^a-z]*$|^[^a-z]*sums?[^a-z]*$/i;
+const WEAK_WORD = /(^|[^a-z])(sums?|all(?![^a-z]+others?([^a-z]|$))|overall|combined|consolidated|company|group)([^a-z]|$)/i;
+// The rounding unit of a column: the largest power of ten that divides every figure in it that is not zero (0.01 for cents), at most 1,000.
+// Round figures such as 600,000 and 400,000 are not rounded to 100,000, so rounding allows at most 500 per summed row.
+const unitOf = vals => vals.reduce((u, v) => {
+  if (!v) return u;
+  let e = 3;
+  for (let q = v / 1e3; e > -6 && !(Math.round(q) && Math.abs(q - Math.round(q)) <= 1e-9 * Math.abs(q)); q = v / 10 ** --e);
+  return Math.min(u, 10 ** e);
+}, 1e3);
+const WINDOWS = 64; // a sum row looks back past at most this many totals, so a long paste stays linear
+const RUNS = 256; // runs above or below a row checked at most per lookup, closest in sum first
+const STRETCHES = 16; // runs over Q start at most this many tied rows back
+const NOTES = 20; // sum-row notes of one kind past this many are named in one line
 // A computed line is left out of account flux, typed or not: kept, it doubles the result without a word, while a row left out is named on the page.
 // Decorations do not save it: brackets, "$", "%", " - Total", "margin", "Adjusted", "before tax", "attributable to ...".
 // A name that only starts like one ("Net income tax") is left out too, unless its type says revenue or expense: then it is a real account.
@@ -386,7 +404,143 @@ function read(mode, text) {
       : `Your header row reads: ${head.filter(Boolean).join(', ') || 'nothing'}. This bridge reads ${sc.reads}. Rename or add columns to match.`);
   if (t.rows.length < 2) return fail('The header row has no data under it.', 'Add at least one row of numbers.');
   const inferred = [];
-  for (const r of t.rows.slice(1)) {
+  // Sum rows, found by their figures before any row is read. Compared are the amounts the bridge adds, as stated on the row: units and revenue,
+  // quantity and amount, base and actual, or the walk's amount. A price or rate is an average on a total row, so an amount worked out from
+  // units × price is not compared, and neither is a blank one. Summed are rows with figures: either those with no total word, or those and the
+  // rows with a weak word ("Group insurance") that are not read as totals. A row with a strong word is never summed.
+  const keys = mode === 'flux' ? ['base', 'actual'] : mode === 'walk' ? ['amount'] : mode === 'pvm' ? ['base_units', 'base_revenue', 'actual_units', 'actual_revenue'] : ['base_qty', 'base_amount', 'actual_qty', 'actual_amount'];
+  const all = t.rows.slice(1).map(r => {
+    const cell = k => has(k) ? (r.cells[idx[k]] || '') : '', name = cell(sc.name) || `Row ${r.line}`, cat = mode === 'walk' ? norm(cell('category')) : '';
+    const v = k => has(k) ? parseNumber(r.cells[idx[k]]) : null, c = keys.map(v);
+    const m = mode === 'flux' || mode === 'walk' ? c : c.map((a, i) => { // a summed row adds what the reader below reads: the given amount, else units × price
+      if (i % 2 === 0 || a != null) return a;
+      const p = v(keys[i].replace(/revenue|amount/, mode === 'pvm' ? 'price' : 'rate'));
+      return c[i - 1] != null && p != null ? c[i - 1] * p : null;
+    });
+    const bad = [...c, ...m].some(Number.isNaN), skip = cat === 'start' || cat === 'end';
+    const x = {line: r.line, name, c, m, strong: STRONG_WORD.test(name), weak: WEAK_WORD.test(name), sub: cat === 'subtotal',
+      named: TOTAL_ROW.test(name) || (mode === 'flux' && isComputed(name, typeOf(cell('type')) || typeOf(cell('favorable_when'))))};
+    x.bound = x.strong || x.named || x.sub; // a section ends at a strong total word or a walk subtotal, and at a row read as a total
+    x.inB = !bad && !skip && !x.bound && m.some(y => y);
+    x.inA = x.inB && !x.weak;
+    // A walk step with no total word is never a sum row: one figure ties by chance too often, and a double count shows as Unexplained.
+    x.cand = !bad && !skip && !x.sub && c.some(y => y) && (mode !== 'walk' || x.strong || x.weak || x.named);
+    return x;
+  });
+  // Running sums and counts, so the sum over any run of rows is one subtraction. A: rows with no total word. B: those and the weak-word rows.
+  // W: B without the rows left out so far. Q: B without any row that tied so far, for a grand total over ordinary-named subtotals.
+  const n = all.length, K = keys.length, U = keys.map((k, i) => unitOf(all.map(x => x.m[i])));
+  const family = on => { const S = [keys.map(() => 0)], C = [0]; on.forEach((y, j) => { S.push(S[j].map((s, i) => s + (y ? z(all[j].m[i]) : 0))); C.push(C[j] + (y ? 1 : 0)); }); return {S, C, on}; };
+  const A = family(all.map(x => x.inA)), B = all.some(x => x.inB && !x.inA) ? family(all.map(x => x.inB)) : A, W = family([]), Q = family([]);
+  for (const F of new Set([A, B])) for (const [key, dir] of [['ord', 1], ['rev', -1]]) F[key] = keys.map((k, i) => Int32Array.from(F.S.keys()).sort((p, q) => F.S[p][i] - F.S[q][i] || dir * (p - q)));
+  // Ties when every figure row j states is the sum over the rows of family F strictly between rows a and b, leaving out row j itself, within
+  // half a rounding unit per summed row or 0.1%, whichever is larger. A sum needs two rows; only a row with a strong word may equal the single
+  // row before it.
+  const sumOf = (j, w, i) => w.F.S[w.b][i] - w.F.S[w.a + 1][i] - (w.own ? z(all[j].m[i]) : 0);
+  const fits = (j, a, b, F) => {
+    const x = all[j], own = !!F.on[j] && a < j && j < b, k = F.C[b] - F.C[a + 1] - (own ? 1 : 0);
+    if (!(k > 1 || (k === 1 && x.strong && b === j))) return null;
+    for (let i = 0; i < K; i++) {
+      if (x.c[i] == null) continue;
+      const s = F.S[b][i] - F.S[a + 1][i] - (own ? z(x.m[i]) : 0);
+      if (Math.abs(x.c[i] - s) > Math.max(k * U[i] / 2, 0.001 * Math.abs(s))) return null;
+    }
+    return {a, b, F, own, k};
+  };
+  // A tie that leaves the row out ranks first, then the shortest window.
+  const rank = (j, w) => { const x = all[j]; return (x.strong && (w.k > 1 || STRONG_END.test(x.name))) * 2 * (n + 2) - (w.b - w.a); };
+  // Every run of rows directly above row j (up) or directly below it, of any length. Where more than RUNS rows could start the run, a sorted
+  // index finds the runs whose sum is near the row's first figure, closest first and nearest first among equals, and checks at most RUNS of
+  // them. A run over G, a family with fewer rows, is looked up in F's index with its target moved by d, for starts from row lo0 to row hi0,
+  // where F and G differ by d.
+  const run = (j, F, up, G = F, d = 0, lo0 = 0, hi0 = n) => {
+    const x = all[j], i = x.c.findIndex(v => v), c = x.c[i], S = F.S, o = (up ? F.rev : F.ord)[i];
+    const to = (up ? S[j][i] - c : S[j + 1][i] + c) - d, slack = 0.0011 * Math.abs(c) + 1e-9 * (Math.abs(to) + Math.abs(c));
+    let best = null, r = -Infinity;
+    const at = p => {
+      const k = up ? F.C[j] - F.C[p] : F.C[p] - F.C[j + 1];
+      if (Math.abs(S[p][i] - to) > Math.max(k * U[i] / 2, slack)) return;
+      const w = up ? fits(j, p - 1, j, G) : fits(j, j, p, G), v = w ? rank(j, w) : -Infinity;
+      if (v > r) { r = v; best = w; }
+    };
+    const from = Math.max(lo0, up ? 0 : j + 2), till = Math.min(hi0, up ? j - 1 : n);
+    if (till - from < RUNS) { for (let p = up ? till : from; up ? p >= from : p <= till; p += up ? -1 : 1) at(p); return best; }
+    const tb = Math.max((up ? F.C[j] - F.C[from] : F.C[till] - F.C[j + 1]) * U[i] / 2, slack);
+    let lo = 0, hi = o.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (S[o[mid]][i] < to) lo = mid + 1; else hi = mid; }
+    for (let l = lo - 1, h = lo, seen = 0; seen < RUNS; seen++) {
+      const dl = l >= 0 ? to - S[o[l]][i] : Infinity, dh = h < o.length ? S[o[h]][i] - to : Infinity;
+      if (Math.min(dl, dh) > tb) break;
+      const p = dl < dh ? o[l--] : o[h++];
+      if (p >= from && p <= till) at(p);
+    }
+    return best;
+  };
+  // Windows, nearest first: runs above over A and B; runs above over Q, one lookup per stretch between the summed rows that tied (tied, with
+  // their running sums tv); back to each earlier tie or row left out over W; back to the start; runs below; every other row. A row with no
+  // total word stops at its first tie; a row with a word looks on until a tie leaves it out.
+  const back = [], next = Array(n + 1).fill(n), tied = [], tv = [keys.map(() => 0)];
+  for (let j = n - 1; j >= 0; j--) next[j] = all[j].bound ? j : next[j + 1];
+  for (let j = 0, prev = -1; j < n; j++) {
+    const x = all[j];
+    let r = -Infinity;
+    const tryW = w => { if (w) { const v = rank(j, w); if (v > r) { r = v; x.tie = w; } } }, done = () => x.tie && (!x.strong || r > 0);
+    if (x.cand) {
+      tryW(run(j, A, true)); if (!done() && B !== A) tryW(run(j, B, true));
+      for (let q = tied.length - 1, i = x.c.findIndex(v => v); q >= Math.max(0, tied.length - STRETCHES) && !done(); q--) tryW(run(j, B, true, Q, tv[tied.length][i] - tv[q][i], q ? tied[q - 1] + 1 : 0, tied[q]));
+      for (let q = back.length - 1; q >= Math.max(0, back.length - WINDOWS) && !done(); q--) tryW(fits(j, back[q], j, W));
+      if (!done()) { tryW(fits(j, -1, j, W)); tryW(fits(j, -1, j, Q)); }
+      if (!done()) tryW(run(j, A, false));
+      if (!done() && B !== A) tryW(run(j, B, false));
+      if (!done()) { tryW(fits(j, -1, n, A)); if (B !== A) tryW(fits(j, -1, n, B)); }
+      // A total over a group of one row repeats that row. Named, and taken as a tie, so the totals over it can tie without it. The row below
+      // is compared only when it is not checked itself (a walk step with an ordinary name), so one row of a pair is the tie.
+      const same = p => p && p.inB && x.c.every((v, i) => v === p.c[i]) && x.m.every((v, i) => v === p.m[i] || Math.abs(v - p.m[i]) <= 1e-9 * Math.abs(v));
+      if (!x.tie && !x.strong) x.tie = same(all[j - 1]) ? {a: j - 2, b: j, F: B, own: false, k: 1} : !(all[j + 1] || {}).cand && same(all[j + 1]) ? {a: j, b: j + 2, F: B, own: false, k: 1} : null;
+    }
+    x.out = x.named || r > 0; x.r = r;
+    x.near = B.C[j] > B.C[prev + 1] ? {a: prev, b: j, F: B, own: false} : {a: j, b: next[j + 1], F: B, own: false};
+    if (x.tie || x.named) back.push(j);
+    if (x.tie || x.bound) prev = j;
+    const inW = x.inB && !x.out, inQ = x.inB && !x.tie;
+    if (x.inB && x.tie) { tied.push(j); tv.push(tv[tv.length - 1].map((s, i) => s + z(x.m[i]))); }
+    W.on.push(inW); W.S.push(W.S[j].map((s, i) => s + (inW ? z(x.m[i]) : 0))); W.C.push(W.C[j] + inW);
+    Q.on.push(inQ); Q.S.push(Q.S[j].map((s, i) => s + (inQ ? z(x.m[i]) : 0))); Q.C.push(Q.C[j] + inQ);
+  }
+  // Once every row is read, Q is known below each row too: a total above its rows, over subtotals and weak-word lines, sums forward over it.
+  all.forEach((x, j) => {
+    if (!x.cand || x.r > 0 || (x.tie && !x.strong)) return;
+    for (const w of [fits(j, j, n, Q), fits(j, -1, n, Q)]) { const v = w ? rank(j, w) : -Infinity; if (v > x.r) { x.r = v; x.tie = w; x.out = x.named || v > 0; } }
+  });
+  const rowsIn = ls => { // "row 5", "rows 5 and 6", "rows 5, 7 to 9 and 12"
+    const parts = [];
+    for (let q = 0, e; q < ls.length; q = e + 1) { for (e = q; e + 1 < ls.length && ls[e + 1] === ls[e] + 1;) e++; if (e - q > 1) parts.push(`${ls[q]} to ${ls[e]}`); else { parts.push(ls[q]); e = q; } }
+    return `row${ls.length > 1 ? 's' : ''} ${joinAnd(parts)}`;
+  };
+  const what = (j, w) => { // names exactly the rows summed: "row 5", "the sum of rows 3 to 8", "the sum of rows 3 to 8 except row 5"
+    const sum = [], skip = [];
+    for (let p = w.a + 1; p < w.b; p++) (p !== j && w.F.on[p] ? sum : skip).push(p);
+    if (sum.length === 1) return `row ${all[sum[0]].line}`;
+    if (w.a < j && j < w.b && sum.length === n - 1) return `the sum of the other ${sum.length} rows`;
+    const first = sum[0], last = sum[sum.length - 1], exc = skip.filter(p => p > first && p < last).map(p => all[p].line);
+    return `the sum of rows ${all[first].line} to ${all[last].line}${exc.length ? ` except ${rowsIn(exc)}` : ''}`;
+  };
+  const off = (j, w) => { // a tie within rounding states its difference
+    const d = keys.map((k, i) => {
+      if (all[j].c[i] == null) return '';
+      const dec = Math.min(6, Math.max(0, Math.round(-Math.log10(U[i])))), r = +(all[j].c[i] - sumOf(j, w, i)).toFixed(dec);
+      return r ? `${r < 0 ? MINUS : ''}${Math.abs(r).toLocaleString('en-US', {maximumFractionDigits: dec})} in ${head[idx[k]]}` : '';
+    }).filter(Boolean);
+    return d.length ? ` The difference is ${joinAnd(d)}.` : '';
+  };
+  const fig = (j, f) => joinAnd(keys.map((k, i) => all[j].c[i] == null ? '' : `${(f(i) < 0 ? MINUS : '') + Math.abs(f(i)).toLocaleString('en-US', {maximumFractionDigits: Math.min(6, Math.max(0, Math.round(-Math.log10(U[i]))))})}${keys.length > 1 ? ` in ${head[idx[k]]}` : ''}`).filter(Boolean));
+  const gap = j => { // a row that starts with Total and does not tie: show it beside the sum of the rows next to it
+    const x = all[j], w = {...x.near};
+    w.k = w.F.C[w.b] - w.F.C[w.a + 1];
+    return TOTAL_ROW.test(x.name) && w.k && x.c.some(v => v != null) ? ` It is ${fig(j, i => x.c[i])}; ${what(j, w)} is ${fig(j, i => sumOf(j, w, i))}.` : '';
+  };
+  const said = {out: [], kept: [], word: []}, note = (kind, row, msg) => { if (said[kind].push(row) <= NOTES) out.warnings.push({row, msg: msg()}); };
+  for (const [j, r] of t.rows.slice(1).entries()) {
     const txt = k => has(k) ? (r.cells[idx[k]] || '') : '';
     const num = k => {
       if (!has(k)) return null;
@@ -400,7 +554,14 @@ function read(mode, text) {
       continue;
     }
     if (cat === 'subtotal') { out.rows.push({line: r.line, kind: 'subtotal', label: name}); continue; }
-    if (TOTAL_ROW.test(name) || (mode === 'flux' && isComputed(name, typeOf(txt('type')) || typeOf(txt('favorable_when'))))) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out. Rename it if it is a driver.`}); continue; }
+    const x = all[j];
+    if (x.out && x.tie) { note('out', r.line, () => `“${name}” equals ${what(j, x.tie)}, so it was left out as a total.${off(j, x.tie)} Rename it if it is a driver.`); continue; }
+    if (x.out) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out.${gap(j)} Rename it if it is a driver.`}); continue; }
+    // The page does not guess: a tie it does not act on stays a driver and is named. A walk step with an ordinary name has one figure, so round
+    // steps tie by chance (100 = 60 + 40); it is kept without a note, and an end row shows any double count as Unexplained.
+    const as = mode === 'walk' ? 'a step' : 'a driver';
+    if (x.tie && (mode !== 'walk' || (x.strong || x.weak))) note('kept', r.line, () => `“${name}” equals ${what(j, x.tie)} and is counted as ${as}.${off(j, x.tie)} If it is a total, remove it.`);
+    else if (x.strong && x.c.some(v => v != null)) note('word', r.line, () => `“${name}” holds the word ${/tot/i.test(name) ? 'total' : 'sum'} and is counted as ${as}. If it is a total, remove it.`);
     if (mode === 'pvm' || mode === 'ru') {
       const [qk, pk, ak] = mode === 'pvm' ? ['units', 'price', 'revenue'] : ['qty', 'rate', 'amount'];
       const side = s => {
@@ -431,6 +592,11 @@ function read(mode, text) {
       out.rows.push({line: r.line, kind: 'step', label: name, amount: a, category: txt('category')});
     }
   }
+  const lot = mode === 'walk' ? 'steps' : 'drivers', more = {out: `equal the sum of other rows, so they were left out as totals`, kept: `equal the sum of other rows and are counted as ${lot}`, word: `hold the word total and are counted as ${lot}`};
+  // The notes sit under the data box, far below the chart, so the page also says beside the result that such rows are counted.
+  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus);
+  if (rs) out.counted = `${rs[0].toUpperCase()}${rs.slice(1)} ${one ? 'is' : 'are'} counted as ${one ? (mode === 'walk' ? 'a step' : 'a driver') : lot}, though ${one ? 'it' : 'each'} may be a total. If ${one ? 'it' : 'one'} is, remove it. The notes under the data box say why.`;
+  for (const k in said) if (said[k].length > NOTES) out.warnings.push({msg: `${said[k].length - NOTES} more rows ${more[k]}: ${rowsIn(said[k].slice(NOTES))}.${k === 'out' ? '' : ' If they are totals, remove them.'}`});
   if (inferred.length) out.warnings.unshift({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
   if (!out.errors.length && !out.rows.some(r => r.kind !== 'subtotal')) return fail('No usable rows were found.', 'Add at least one row of numbers under the header.');
   return out;
@@ -1131,7 +1297,7 @@ function render() {
       <div id="fighead"><h3>${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
       <div class="fig" id="fig"><svg class="wf" role="group" aria-label="${esc(`Waterfall chart. ${v.title}. The Drivers table below lists every step.`)}"></svg><div class="tip" id="tip" hidden></div></div>
       <p class="sub" id="cutnote" hidden>The scale is cut to show the steps, so the first and last bars are not drawn to scale.</p>
-      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>
+      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}
       <div class="tools"><button class="btn" type="button" data-act="copyimg">Copy image</button><button class="btn" type="button" data-act="png" data-dl>Download PNG</button><button class="btn" type="button" data-act="svg" data-dl>Download SVG</button><button class="btn" type="button" data-act="copysvg" data-nodl>Copy SVG code</button><button class="btn" type="button" data-act="print" data-dl>Print or save as PDF</button></div>
     </div>
   </div></section>
