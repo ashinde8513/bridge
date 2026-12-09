@@ -922,6 +922,17 @@ test('sum rows: a weak word never leaves a row out, so a small real line in a co
   assert.match(rd.warnings[0].msg, /^“Company cars” equals the sum of rows 3 to 4 and is counted as a driver./);
 });
 
+test('sum rows: a counted row that may be a total is flagged beside the result, not only under the data box', () => {
+  const head = 'item,base_units,base_revenue,actual_units,actual_revenue\nRotor,100,1000,120,1320\nCompany cars,50,2000,40,1520\nPump,20,100,25,130\n';
+  const rd = C.read('pvm', head + 'All products,170,3100,185,2970\n');
+  assert.deepEqual(pvmB(rd), [6200, 5940]); // kept, so the bridge is doubled: the page must say so where the result is read
+  assert.equal(rd.counted, 'Row 5 is counted as a driver, though it may be a total. If it is, remove it. The notes under the data box say why.');
+  assert.equal(C.read('pvm', head).counted, undefined);
+  const many = C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nCompany cars,10,1000,10,1000\nFuel,10,1000,10,1000\nTolls,10,1000,10,1000\nParking,20,4000,30,5000\n');
+  assert.match(many.counted, /^Rows 2 to 4 are counted as drivers, though each may be a total\. If one is, remove it\./);
+  assert.ok(html.includes('${v.rd && v.rd.counted ? `<div class="check">'), 'the line is drawn right after the check line');
+});
+
 test('sum rows: a weak-word line is summed like any other row and ends no section', () => {
   // Rent 120,000 and 120,000; Group insurance 51,000 and 52,000; Travel 45,000 and 62,000; Materials 400,000 and 460,000; Freight 30,000 and 35,000.
   // All five: 646,000 and 729,000. Group insurance is a real line, so a total over it must count it.

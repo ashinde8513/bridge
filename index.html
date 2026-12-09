@@ -593,6 +593,9 @@ function read(mode, text) {
     }
   }
   const lot = mode === 'walk' ? 'steps' : 'drivers', more = {out: `equal the sum of other rows, so they were left out as totals`, kept: `equal the sum of other rows and are counted as ${lot}`, word: `hold the word total and are counted as ${lot}`};
+  // The notes sit under the data box, far below the chart, so the page also says beside the result that such rows are counted.
+  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus);
+  if (rs) out.counted = `${rs[0].toUpperCase()}${rs.slice(1)} ${one ? 'is' : 'are'} counted as ${one ? (mode === 'walk' ? 'a step' : 'a driver') : lot}, though ${one ? 'it' : 'each'} may be a total. If ${one ? 'it' : 'one'} is, remove it. The notes under the data box say why.`;
   for (const k in said) if (said[k].length > NOTES) out.warnings.push({msg: `${said[k].length - NOTES} more rows ${more[k]}: ${rowsIn(said[k].slice(NOTES))}.${k === 'out' ? '' : ' If they are totals, remove them.'}`});
   if (inferred.length) out.warnings.unshift({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
   if (!out.errors.length && !out.rows.some(r => r.kind !== 'subtotal')) return fail('No usable rows were found.', 'Add at least one row of numbers under the header.');
@@ -1294,7 +1297,7 @@ function render() {
       <div id="fighead"><h3>${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
       <div class="fig" id="fig"><svg class="wf" role="group" aria-label="${esc(`Waterfall chart. ${v.title}. The Drivers table below lists every step.`)}"></svg><div class="tip" id="tip" hidden></div></div>
       <p class="sub" id="cutnote" hidden>The scale is cut to show the steps, so the first and last bars are not drawn to scale.</p>
-      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>
+      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}
       <div class="tools"><button class="btn" type="button" data-act="copyimg">Copy image</button><button class="btn" type="button" data-act="png" data-dl>Download PNG</button><button class="btn" type="button" data-act="svg" data-dl>Download SVG</button><button class="btn" type="button" data-act="copysvg" data-nodl>Copy SVG code</button><button class="btn" type="button" data-act="print" data-dl>Print or save as PDF</button></div>
     </div>
   </div></section>
