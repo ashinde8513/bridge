@@ -60,7 +60,7 @@ Last updated: 2026-12-09
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. After the sum-row fix is on `main`: open https://ashinde8513.github.io/bridge/, paste a price, volume and mix table that ends with an `All products` row, and check that the line under the check line names that row. Then cap that line at 8 rows plus "and N more" (a review low: it lists every row, so a file with thousands of noted rows gets a very long line).
+1. Cap the line under the check line at 8 rows plus "and N more" (a review low: it lists every flagged row, so a file with thousands of noted rows gets a very long line). The text is built as `out.counted` in `index.html`; add a test in `tests/bridge.test.js`.
 2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
 3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
 4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
@@ -72,6 +72,7 @@ Last updated: 2026-12-09
 - Fix: a total is recognised by its figures (it equals the rows above or below it, or all other rows), not only by three names. A row named with total or sum that ties is left out and named. Any other row that ties is kept and named, and one line under the check line says so, because a word such as "Company" or "All" is common in real names.
 - Four independent review passes. The last one found, on 240,000 random pastes with no total rows, no bridge that differs from `main`. Planted totals counted with no note: 0 in price, volume and mix and in rate and usage (the round before: 672, 596 and 618 by name class); 3 unnamed in account flux (was 623, 543 and 637); 92 with a weak name in walk (was 684). Following the notes reaches the true bridge in every file of the first three types. Verdict: ship, no open high or medium.
 - 73 tests. Browser checks in the Chromium and WebKit engines: 18 of 18, and the new line sits directly under the check line at 1280 and 375 pixels.
+- Published the same day: pull request 1 merged as cc1b0c4, and GitHub Pages serves the new page, byte-identical to `index.html`. On the live page, in the Chromium and WebKit engines, a table ending with an `All products` row gets the line under the check line, and one ending with a `Company total` row has that row left out with a note and shows the true bridge.
 - Not verified: Firefox, real exported files, and a file with thousands of noted rows.
 
 ### 2026-12-04 — Claude — Second review and third fix round
