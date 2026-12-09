@@ -1,12 +1,13 @@
 # PROJECT STATE — bridge
 
-Last updated: 2026-12-04
+Last updated: 2026-12-09
 
 ## Current status
 - Bridge is one self-contained page, `index.html`, with no build step, no dependency and no network request. It turns two columns of numbers into a waterfall chart, a driver table and commentary.
 - It has four bridge types: Price · Volume · Mix (revenue or gross margin), Rate · Usage (with the earned value cost-variance convention), Account flux (materiality thresholds and typed explanations) and Walk (with an Unexplained step when the entered end does not tie).
 - Each type gives a headline slab with six tiles, an SVG waterfall, a driver table with drill-down, commentary built only from the numbers and the typed explanations, and a check line showing the residual. Exports are PNG at 2x, SVG, copy image, CSV, tab-separated copy and print.
-- `tests/bridge.test.js` holds 57 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
+- `tests/bridge.test.js` holds 73 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
+- Sum rows (2026-12-09): a row that is the sum of other rows is recognised by its figures. A row named Total, Subtotal, Grand total, Company total, Program total or Sum that ties is left out with a note. Any other row that ties is kept and named, and one line under the check line says so.
 - Every sample is invented: Northwind Components, Tamarack Instruments and the Dunlin-2 program.
 - Bridge is public. The source is at https://github.com/ashinde8513/bridge, and GitHub Pages serves `main` at https://ashinde8513.github.io/bridge/. The portfolio site resonance-ventures.com lists it with a card.
 - A private demo copy of the page is kept outside this repository. It is the same file with the Content-Security-Policy line removed, because its host sets its own.
@@ -52,18 +53,27 @@ Last updated: 2026-12-04
 - In the commentary the largest single driver is the largest in the direction of the change. A larger step the other way is named in the sentence after it.
 - The export guard removes two invisible characters (U+FEFF and U+200B) before it looks for a formula sign. Others, such as U+2060 and U+200C, are left in place. Whether a spreadsheet runs a cell that starts with one of those was not tested.
 - In print, the commentary and the notes can split across two pages.
+- Sum rows: a total with a weak or ordinary name ("All products", "East") is kept and named, so the bridge stays doubled until the row is removed. In files of small round thousands a row can equal others by chance and gets the same note (24 to 35% of rows in generated account flux files of 5 to 40 lines). In a walk, a total with an ordinary name is not caught.
 
 - A lone dash in a number cell is read as zero, the way an accounting format prints zero.
 - The walk's check line can differ from the chart labels in the last digit, because each figure is rounded on its own.
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
-2. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
-3. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
+1. After the sum-row fix is on `main`: open https://ashinde8513.github.io/bridge/, paste a price, volume and mix table that ends with an `All products` row, and check that the line under the check line names that row. Then cap that line at 8 rows plus "and N more" (a review low: it lists every row, so a file with thousands of noted rows gets a very long line).
+2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
+3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
+4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
+### 2026-12-09 — Claude — Sum rows recognised by their figures
+- Fault on the published page: a row named "Company total", "All products", "Sum" or "Program total" was counted as a driver, so the bridge doubled.
+- Fix: a total is recognised by its figures (it equals the rows above or below it, or all other rows), not only by three names. A row named with total or sum that ties is left out and named. Any other row that ties is kept and named, and one line under the check line says so, because a word such as "Company" or "All" is common in real names.
+- Four independent review passes. The last one found, on 240,000 random pastes with no total rows, no bridge that differs from `main`. Planted totals counted with no note: 0 in price, volume and mix and in rate and usage (the round before: 672, 596 and 618 by name class); 3 unnamed in account flux (was 623, 543 and 637); 92 with a weak name in walk (was 684). Following the notes reaches the true bridge in every file of the first three types. Verdict: ship, no open high or medium.
+- 73 tests. Browser checks in the Chromium and WebKit engines: 18 of 18, and the new line sits directly under the check line at 1280 and 375 pixels.
+- Not verified: Firefox, real exported files, and a file with thousands of noted rows.
+
 ### 2026-12-04 — Claude — Second review and third fix round
 - A second independent review of the two fix rounds found no calculation error and 12 other issues, now fixed with tests: a number too large to hold and a number with a sign on both sides are refused; a typed account whose name starts like a computed line is kept; Budget, Plan or Prior year is the base whatever the column order; the walk's commentary counts an Unexplained step and says "partly offset" only when that holds; a second start or end row is reported, not taken; the roll-up into Other is never named as a driver; the export guard covers control and zero-width characters before a formula sign; the earned value check line states cost variance with the tile's sign; an explanation is cleared when a line's type changes.
 - Every note can now be read: the two standing notices come first, six notes show, and the rest sit in a fold.
@@ -74,6 +84,3 @@ Last updated: 2026-12-04
 - Ran an independent review and fixed its findings. Results that could mislead: the Unexplained step and check line, earned value chart labels, the account flux column header, stale explanations cleared when a number changes, a type and `favorable_when` conflict stops the load, and Other is never named as the largest driver. Input: a comma only as a thousands separator, two negative markers refused, Forecast columns, row and column named in warnings. Export: drill-down rows left out of the driver export, small prices keep their decimals.
 - The chart now draws at a fallback width inside a frame that has no size yet, so an embedded copy is never empty.
 - Renamed two sample names that could be read as a real program or product. All samples are invented.
-
-### 2026-12-04 — Claude — Initial build
-- Built the page, the first 28 tests, the samples and templates, the README, the license, the workflow and this file.
