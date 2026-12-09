@@ -351,7 +351,8 @@ function mapHeaders(mode, headers) {
 
 const TOTAL_ROW = /^(grand\s*)?(sub\s*)?totals?\b/i;
 // Words that say total. A row with a strong word that equals a sum is left out; one that does not stays and is named, so no total is counted in silence.
-// Weak words are common in real names ("Group A", "Lump sum bonus"), so they leave a row out only on a tie of three figures or more. "All other" is a remainder.
+// Weak words are common in real names ("Group A", "Lump sum bonus"), and in coarse figures a real line can equal two others exactly, so a weak
+// word never leaves a row out: a tie is named, as for an ordinary name. "All other" is a remainder.
 // A name that is only "Sum" is strong too; "sum" inside a longer name ("Lump sum bonus") is weak.
 const STRONG_WORD = /(^|[^a-z])(sub)?totals?([^a-z]|$)|^[^a-z]*sums?[^a-z]*$/i, STRONG_END = /(^|[^a-z])(sub)?totals?[^a-z]*$|^[^a-z]*sums?[^a-z]*$/i;
 const WEAK_WORD = /(^|[^a-z])(sums?|all(?![^a-z]+others?([^a-z]|$))|overall|combined|consolidated|company|group)([^a-z]|$)/i;
@@ -446,13 +447,8 @@ function read(mode, text) {
     }
     return {a, b, F, own, k};
   };
-  // How many nonzero figures tie: those stated, and an amount worked out from units × price when it ties too. A weak word needs three.
-  const strength = (j, w) => keys.filter((k, i) => {
-    const x = all[j], v = x.c[i] != null ? x.c[i] : x.m[i], s = sumOf(j, w, i);
-    return v && (x.c[i] != null || Math.abs(v - s) <= Math.max(w.k * U[i] / 2, 0.001 * Math.abs(s)));
-  }).length;
   // A tie that leaves the row out ranks first, then the shortest window.
-  const rank = (j, w) => { const x = all[j]; return (x.strong ? w.k > 1 || STRONG_END.test(x.name) : x.weak && strength(j, w) > 2) * 2 * (n + 2) - (w.b - w.a); };
+  const rank = (j, w) => { const x = all[j]; return (x.strong && (w.k > 1 || STRONG_END.test(x.name))) * 2 * (n + 2) - (w.b - w.a); };
   // Every run of rows directly above row j (up) or directly below it, of any length. Where more than RUNS rows could start the run, a sorted
   // index finds the runs whose sum is near the row's first figure, closest first and nearest first among equals, and checks at most RUNS of
   // them. A run over G, a family with fewer rows, is looked up in F's index with its target moved by d, for starts from row lo0 to row hi0,
@@ -488,7 +484,7 @@ function read(mode, text) {
   for (let j = 0, prev = -1; j < n; j++) {
     const x = all[j];
     let r = -Infinity;
-    const tryW = w => { if (w) { const v = rank(j, w); if (v > r) { r = v; x.tie = w; } } }, done = () => x.tie && (!(x.strong || x.weak) || r > 0);
+    const tryW = w => { if (w) { const v = rank(j, w); if (v > r) { r = v; x.tie = w; } } }, done = () => x.tie && (!x.strong || r > 0);
     if (x.cand) {
       tryW(run(j, A, true)); if (!done() && B !== A) tryW(run(j, B, true));
       for (let q = tied.length - 1, i = x.c.findIndex(v => v); q >= Math.max(0, tied.length - STRETCHES) && !done(); q--) tryW(run(j, B, true, Q, tv[tied.length][i] - tv[q][i], q ? tied[q - 1] + 1 : 0, tied[q]));
@@ -497,6 +493,10 @@ function read(mode, text) {
       if (!done()) tryW(run(j, A, false));
       if (!done() && B !== A) tryW(run(j, B, false));
       if (!done()) { tryW(fits(j, -1, n, A)); if (B !== A) tryW(fits(j, -1, n, B)); }
+      // A total over a group of one row repeats that row. Named, and taken as a tie, so the totals over it can tie without it. The row below
+      // is compared only when it is not checked itself (a walk step with an ordinary name), so one row of a pair is the tie.
+      const same = p => p && p.inB && x.c.every((v, i) => v === p.c[i]) && x.m.every((v, i) => v === p.m[i] || Math.abs(v - p.m[i]) <= 1e-9 * Math.abs(v));
+      if (!x.tie && !x.strong) x.tie = same(all[j - 1]) ? {a: j - 2, b: j, F: B, own: false, k: 1} : !(all[j + 1] || {}).cand && same(all[j + 1]) ? {a: j, b: j + 2, F: B, own: false, k: 1} : null;
     }
     x.out = x.named || r > 0; x.r = r;
     x.near = B.C[j] > B.C[prev + 1] ? {a: prev, b: j, F: B, own: false} : {a: j, b: next[j + 1], F: B, own: false};
@@ -509,7 +509,7 @@ function read(mode, text) {
   }
   // Once every row is read, Q is known below each row too: a total above its rows, over subtotals and weak-word lines, sums forward over it.
   all.forEach((x, j) => {
-    if (!x.cand || x.r > 0 || (x.tie && !(x.strong || x.weak))) return;
+    if (!x.cand || x.r > 0 || (x.tie && !x.strong)) return;
     for (const w of [fits(j, j, n, Q), fits(j, -1, n, Q)]) { const v = w ? rank(j, w) : -Infinity; if (v > x.r) { x.r = v; x.tie = w; x.out = x.named || v > 0; } }
   });
   const rowsIn = ls => { // "row 5", "rows 5 and 6", "rows 5, 7 to 9 and 12"
