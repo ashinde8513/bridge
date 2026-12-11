@@ -933,6 +933,60 @@ test('sum rows: a counted row that may be a total is flagged beside the result, 
   assert.ok(html.includes('${v.rd && v.rd.counted ? `<div class="check">'), 'the line is drawn right after the check line');
 });
 
+test('sum rows: the one row that equals the sum of all the others can be left out on request, and put back', () => {
+  // Rotor + Company cars + Pump = 170, 3,100 to 185, 2,970, which All products states. Counted, the bridge doubles to 6,200 to 5,940.
+  const t = 'item,base_units,base_revenue,actual_units,actual_revenue\nRotor,100,1000,120,1320\nCompany cars,50,2000,40,1520\nPump,20,100,25,130\nAll products,170,3100,185,2970\n';
+  const kept = C.read('pvm', t), left = C.read('pvm', t, true);
+  assert.deepEqual([kept.total, kept.left, pvmB(kept)], [5, undefined, [6200, 5940]]);
+  assert.deepEqual([left.total, left.left, left.counted, left.rows.map(r => r.item), pvmB(left)], [5, true, undefined, ['Rotor', 'Company cars', 'Pump'], [3100, 2970]]);
+  assert.deepEqual(left.warnings, [{row: 5, msg: '“All products” equals the sum of the other 3 rows, so it was left out, as you chose. Put it back under the chart.'}]);
+  // The check line and the commentary are built from the rebuilt bridge: 3,100 less 2,970 is 130.
+  const B = C.bridge(C.pvm(left.rows), {}), F = C.formatter('auto', 'auto', [B.start, B.end]);
+  assert.match(C.check(B, F).text, /−\$130 total/);
+  assert.match(C.commentary(B, F, {subject: 'Revenue', baseNoun: 'plan'})[0], /^Revenue was \$2,970, \$130 \(4\.2%\) below plan of \$3,100/);
+  // Rate usage, account flux and a walk: each offers its grand total, and leaving it out gives the true bridge.
+  const ru = C.read('ru', 'item,base_qty,base_amount,actual_qty,actual_amount\nX,100,2000,110,2420\nY,50,1500,40,1300\nZ,10,500,12,600\nAll labor,160,4000,162,4320\n', true);
+  assert.deepEqual([ru.total, ru.left, ru.rows.length], [5, true, 3]);
+  const fx = C.read('flux', 'account,type,base,actual\nRent,expense,120000,120000\nTravel,expense,45000,62000\nMaterials,expense,400000,460000\nCompany,expense,565000,642000\n', true);
+  assert.deepEqual([fx.total, fx.left, ends(C.bridge(C.flux(fx.rows), {}))], [5, true, [565000, 642000]]);
+  const wt = 'label,amount,category\nStart,1000,start\nLabor,600,\nMaterial,400,\nOverall,1000,\nEnd,2000,end\n', wk = C.read('walk', wt), wl = C.read('walk', wt, true);
+  assert.deepEqual([wk.total, C.walk(1000, wk.rows, 2000).unexplained, wl.left, C.walk(1000, wl.rows, 2000).unexplained], [5, -1000, true, 0]);
+});
+
+test('sum rows: with several flagged rows, only a row that ties all the others is offered, so a chance tie is never left out', () => {
+  // Company cars, Fuel and Tolls each equal the sum of two others by chance; none equals all the others, so nothing is offered.
+  const lines = 'item,base_units,base_revenue,actual_units,actual_revenue\nCompany cars,10,1000,10,1000\nFuel,10,1000,10,1000\nTolls,10,1000,10,1000\nParking,20,4000,30,5000\n';
+  assert.equal(C.read('pvm', lines).total, undefined);
+  // Add their grand total, 50, 7,000 to 60, 8,000: only row 6 is offered. Left out, the chance ties stay counted and named, as before.
+  const g = C.read('pvm', lines + 'All vehicles,50,7000,60,8000\n'), gl = C.read('pvm', lines + 'All vehicles,50,7000,60,8000\n', true);
+  assert.equal(g.total, 6);
+  assert.match(g.counted, /^Rows 2 to 4 and 6 are counted as drivers/);
+  assert.deepEqual([gl.rows.length, pvmB(gl), gl.counted], [4, [7000, 8000], 'Rows 2 to 4 are counted as drivers, though each may be a total. If one is, remove it. The notes under the data box say why.']);
+  // Subtotals and a grand total: the grand total does not equal all the others while the subtotals are counted, so nothing is offered.
+  assert.equal(C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nWidget A,100,1000,120,1320\nWidget B,50,2000,40,1520\nEast,150,3000,160,2840\nGadget,20,500,25,650\nWest,20,500,25,650\nAll products,170,3500,185,3490\n').total, undefined);
+  // Two rows that each equal all the others (100 = 100 − 100 + 100) offer nothing: leaving out one would not settle which.
+  assert.equal(C.read('flux', 'account,type,base,actual\nA,expense,100,100\nB,expense,-100,-100\nC,expense,100,100\nD,expense,100,100\n').total, undefined);
+  for (const m of ['pvm', 'ru', 'flux', 'walk']) for (const s of [C.SAMPLES[m], C.TEMPLATES[m]]) assert.equal(C.read(m, s, true).total, undefined, m);
+});
+
+test('sum rows: the counted line names at most eight rows, then how many more', () => {
+  let t = 'account,type,base,actual\n'; // 2,000 lines of 1,000 to 9,000, each moving by up to 2,000: hundreds tie by chance
+  for (let i = 0, s = 1; i < 2000; i++) { s = s * 16807 % 2147483647; const b = (1 + s % 9) * 1000; s = s * 16807 % 2147483647; t += `A${i},expense,${b},${b + (s % 5 - 2) * 1000}\n`; }
+  const rd = C.read('flux', t), listed = rd.counted.match(/^Rows (.*) and (\d+) more are counted/);
+  assert.ok(listed, rd.counted.slice(0, 120));
+  assert.equal(listed[1].split(/, /).flatMap(p => { const [a, b] = p.split(' to ').map(Number); return b ? Array.from({length: b - a + 1}, (_, i) => a + i) : [a]; }).length, 8);
+  assert.ok(rd.counted.length < 240, `${rd.counted.length} characters`);
+});
+
+test('the page leaves the offered row out in one action, puts it back, and resets on new data or a new type', () => {
+  assert.ok(html.includes('rd = C.read(mode, m.text, S.leave)'), 'the bridge, its exports and the commentary are built from the same read');
+  assert.ok(html.includes('if (text !== m.text) S.leave = false;'), 'new data box content resets the choice');
+  assert.ok(html.includes('if (mode !== S.mode) S.leave = false;'), 'a new bridge type resets the choice');
+  assert.match(html, /data-act="\$\{v\.rd\.left \? 'putback' : 'leave'\}"/);
+  assert.match(html, /act === 'leave' \|\| act === 'putback'/);
+  assert.match(html, /@media print\{[^\n]*\.check \.link\{?[^\n]*display:none/);
+});
+
 test('sum rows: a weak-word line is summed like any other row and ends no section', () => {
   // Rent 120,000 and 120,000; Group insurance 51,000 and 52,000; Travel 45,000 and 62,000; Materials 400,000 and 460,000; Freight 30,000 and 35,000.
   // All five: 646,000 and 729,000. Group insurance is a real line, so a total over it must count it.

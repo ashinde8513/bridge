@@ -144,7 +144,7 @@ textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SF
 /* On a phone the main button floats in thumb reach; a very short window keeps it in the header. */
 @media(max-width:600px) and (min-height:480px){.acts .btn.primary{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}.atdata .acts .btn.primary{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{.acts,.tabs,.set-band,#data,.tools,.tip,.exp::before{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child{min-width:7em}.exp,.link{min-height:0}}
+@media print{.acts,.tabs,.set-band,#data,.tools,.tip,.exp::before,.check .link{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child{min-width:7em}.exp,.link{min-height:0}}
 </style>
 </head>
 <body>
@@ -384,7 +384,7 @@ const typeOf = v => {
 // Only used when the paste has no type column; the reader says so in a warning.
 const looksRevenue = name => { const n = String(name).toLowerCase(); return /(revenue|sales|income|gain|bookings)/.test(n) && !/(cost|expense|cogs|commission|marketing|tax|salar|wage|payroll|return|refund|discount|allowance)/.test(n); };
 
-function read(mode, text) {
+function read(mode, text, leave) { // leave: leave out the one row that equals the sum of all the others, as the user chose
   const out = {mode, rows: [], errors: [], warnings: [], ignored: [], labels: {}, meta: {}};
   const fail = (msg, fix) => { out.errors.push({msg, fix}); return out; };
   const t = parseTable(text), sc = SCHEMA[mode];
@@ -512,10 +512,10 @@ function read(mode, text) {
     if (!x.cand || x.r > 0 || (x.tie && !x.strong)) return;
     for (const w of [fits(j, j, n, Q), fits(j, -1, n, Q)]) { const v = w ? rank(j, w) : -Infinity; if (v > x.r) { x.r = v; x.tie = w; x.out = x.named || v > 0; } }
   });
-  const rowsIn = ls => { // "row 5", "rows 5 and 6", "rows 5, 7 to 9 and 12"
+  const rowsIn = (ls, more) => { // "row 5", "rows 5 and 6", "rows 5, 7 to 9 and 12", "rows 5, 7 and 3 more"
     const parts = [];
     for (let q = 0, e; q < ls.length; q = e + 1) { for (e = q; e + 1 < ls.length && ls[e + 1] === ls[e] + 1;) e++; if (e - q > 1) parts.push(`${ls[q]} to ${ls[e]}`); else { parts.push(ls[q]); e = q; } }
-    return `row${ls.length > 1 ? 's' : ''} ${joinAnd(parts)}`;
+    return `row${ls.length > 1 || more ? 's' : ''} ${joinAnd(more ? [...parts, more] : parts)}`;
   };
   const what = (j, w) => { // names exactly the rows summed: "row 5", "the sum of rows 3 to 8", "the sum of rows 3 to 8 except row 5"
     const sum = [], skip = [];
@@ -539,6 +539,10 @@ function read(mode, text) {
     w.k = w.F.C[w.b] - w.F.C[w.a + 1];
     return TOTAL_ROW.test(x.name) && w.k && x.c.some(v => v != null) ? ` It is ${fig(j, i => x.c[i])}; ${what(j, w)} is ${fig(j, i => sumOf(j, w, i))}.` : '';
   };
+  // The page offers to leave out a counted row only when it is the one row that equals the sum of all the other counted rows. A real line ties
+  // a few rows by chance in coarse files; in generated files it never tied all of them, so this offer cannot take a real line out unasked.
+  const whole = all.flatMap((x, j) => x.tie && !x.out && (mode !== 'walk' || x.strong || x.weak) && fits(j, -1, n, B) ? [j] : []), top = whole.length === 1 ? whole[0] : -1;
+  if (top >= 0) out.total = all[top].line;
   const said = {out: [], kept: [], word: []}, note = (kind, row, msg) => { if (said[kind].push(row) <= NOTES) out.warnings.push({row, msg: msg()}); };
   for (const [j, r] of t.rows.slice(1).entries()) {
     const txt = k => has(k) ? (r.cells[idx[k]] || '') : '';
@@ -559,6 +563,7 @@ function read(mode, text) {
     if (x.out) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out.${gap(j)} Rename it if it is a driver.`}); continue; }
     // The page does not guess: a tie it does not act on stays a driver and is named. A walk step with an ordinary name has one figure, so round
     // steps tie by chance (100 = 60 + 40); it is kept without a note, and an end row shows any double count as Unexplained.
+    if (leave && j === top) { const w = fits(j, -1, n, B); out.left = true; out.warnings.push({row: r.line, msg: `“${name}” equals ${what(j, w)}, so it was left out, as you chose.${off(j, w)} Put it back under the chart.`}); continue; }
     const as = mode === 'walk' ? 'a step' : 'a driver';
     if (x.tie && (mode !== 'walk' || (x.strong || x.weak))) note('kept', r.line, () => `“${name}” equals ${what(j, x.tie)} and is counted as ${as}.${off(j, x.tie)} If it is a total, remove it.`);
     else if (x.strong && x.c.some(v => v != null)) note('word', r.line, () => `“${name}” holds the word ${/tot/i.test(name) ? 'total' : 'sum'} and is counted as ${as}. If it is a total, remove it.`);
@@ -594,7 +599,7 @@ function read(mode, text) {
   }
   const lot = mode === 'walk' ? 'steps' : 'drivers', more = {out: `equal the sum of other rows, so they were left out as totals`, kept: `equal the sum of other rows and are counted as ${lot}`, word: `hold the word total and are counted as ${lot}`};
   // The notes sit under the data box, far below the chart, so the page also says beside the result that such rows are counted.
-  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus);
+  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus.slice(0, 8), sus.length > 8 && `${sus.length - 8} more`);
   if (rs) out.counted = `${rs[0].toUpperCase()}${rs.slice(1)} ${one ? 'is' : 'are'} counted as ${one ? (mode === 'walk' ? 'a step' : 'a driver') : lot}, though ${one ? 'it' : 'each'} may be a total. If ${one ? 'it' : 'one'} is, remove it. The notes under the data box say why.`;
   for (const k in said) if (said[k].length > NOTES) out.warnings.push({msg: `${said[k].length - NOTES} more rows ${more[k]}: ${rowsIn(said[k].slice(NOTES))}.${k === 'out' ? '' : ' If they are totals, remove them.'}`});
   if (inferred.length) out.warnings.unshift({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
@@ -963,7 +968,7 @@ const MODES = {
       ['category', 'Optional. A row marked start or end fills the start and end boxes, and subtotal draws a running total.']]},
 };
 const ORDER = ['pvm', 'ru', 'flux', 'walk'];
-const S = {mode: 'pvm', unit: 'auto', dec: 'auto', topN: 8,
+const S = {mode: 'pvm', leave: false, unit: 'auto', dec: 'auto', topN: 8,
   pvm: {lb0: 'Plan', lb1: 'Actual', measure: 'revenue', combine: false},
   ru: {lb0: 'Earned', lb1: 'Actual', evm: true},
   flux: {lb0: 'Budget', lb1: 'Actual', matAmount: 50000, matPct: 10, notes: new Map()},
@@ -996,7 +1001,7 @@ function download(name, type, data) {
 
 // ---------- compute ----------
 function compute() {
-  const mode = S.mode, m = S[mode], rd = C.read(mode, m.text), v = {mode, m, rd};
+  const mode = S.mode, m = S[mode], rd = C.read(mode, m.text, S.leave), v = {mode, m, rd};
   if (rd.errors.length) return v;
   if (m.cleared) rd.warnings.unshift({msg: `Explanations were cleared for ${m.cleared} line${m.cleared === 1 ? '' : 's'} whose numbers or type changed.`});
   const o = {topN: S.topN, baseLabel: m.lb0, actualLabel: m.lb1};
@@ -1297,7 +1302,7 @@ function render() {
       <div id="fighead"><h3>${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
       <div class="fig" id="fig"><svg class="wf" role="group" aria-label="${esc(`Waterfall chart. ${v.title}. The Drivers table below lists every step.`)}"></svg><div class="tip" id="tip" hidden></div></div>
       <p class="sub" id="cutnote" hidden>The scale is cut to show the steps, so the first and last bars are not drawn to scale.</p>
-      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}
+      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}${v.rd.total ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>Row ${v.rd.total} equals the sum of all the other rows${v.rd.left ? ', so it is left out, as you chose. The bridge is rebuilt without it.' : '.'} <button class="link" type="button" data-act="${v.rd.left ? 'putback' : 'leave'}">${v.rd.left ? `Put row ${v.rd.total} back` : `Leave out row ${v.rd.total}`}</button></span></div>` : ''}
       <div class="tools"><button class="btn" type="button" data-act="copyimg">Copy image</button><button class="btn" type="button" data-act="png" data-dl>Download PNG</button><button class="btn" type="button" data-act="svg" data-dl>Download SVG</button><button class="btn" type="button" data-act="copysvg" data-nodl>Copy SVG code</button><button class="btn" type="button" data-act="print" data-dl>Print or save as PDF</button></div>
     </div>
   </div></section>
@@ -1349,6 +1354,7 @@ function sync(keep) { // keep: leave the data box alone, so a typed, unbuilt edi
 function load(text) {
   const mode = S.mode, m = S[mode];
   if (mode === 'flux' && !m.rows) m.rows = C.read(mode, m.text).rows; // the last read that built a bridge
+  if (text !== m.text) S.leave = false; // a choice to leave a row out holds for the data it was made on
   m.text = text; m.sample = text === C.SAMPLES[mode];
   const rd = C.read(mode, text);
   if (!rd.errors.length) {
@@ -1361,6 +1367,7 @@ function load(text) {
 }
 function setMode(mode, push) {
   if (!MODES[mode]) mode = 'pvm';
+  if (mode !== S.mode) S.leave = false;
   S.mode = mode;
   if (push) { try { history.replaceState(null, '', '#' + MODES[mode].id); } catch (e) { location.hash = MODES[mode].id; } }
   sync(); render();
@@ -1445,6 +1452,12 @@ document.addEventListener('click', async e => {
     else if (act === 'png') download(`${name}.png`, 'image/png', await png());
     else if (act === 'copyimg') { await navigator.clipboard.write([new ClipboardItem({'image/png': png()})]); flash(b, 'Copied'); }
     else if (act === 'print') window.print();
+    else if (act === 'leave' || act === 'putback') { // one action rebuilds the bridge; focus moves to the button that undoes it
+      const row = view.rd.total;
+      S.leave = act === 'leave'; render();
+      const u = $(`[data-act="${S.leave ? 'putback' : 'leave'}"]`); if (u) u.focus();
+      say(`Row ${row} is ${S.leave ? 'left out' : 'counted again'}. The bridge is rebuilt.`);
+    }
   } catch (err) { flash(b, act === 'copyimg' ? 'Not allowed here' : 'That did not work'); }
 });
 
