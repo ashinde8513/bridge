@@ -637,9 +637,10 @@ test('standing notices come first, and the message box folds the rest away witho
   const rd = C.read('flux', 'account,budget,actual\n' + Array.from({length: 7}, (_, i) => `Total ${i},1,2\n`).join('') + 'Product sales,100,120\n');
   assert.equal(rd.warnings.length, 8);
   assert.match(rd.warnings[0].msg, /^No type was given for 1 line/);
-  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()(), box = {};
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()(), box = {live: '', writes: 0, setAttribute(k, v) { this.live = v; }};
+  Object.defineProperty(box, 'innerHTML', {get() { return this.h; }, set(v) { this.h = v; this.writes++; }});
   const src = html.slice(html.indexOf('function paintMsgs('), html.indexOf('function render('));
-  const paint = new vm.Script(`(function ($, esc) {${src}\nreturn paintMsgs;})`, {filename: 'index.html#paintMsgs'}).runInThisContext()(() => box, esc);
+  const paint = new vm.Script(`(function ($, esc) {let lastMsgs = '';${src}\nreturn paintMsgs;})`, {filename: 'index.html#paintMsgs'}).runInThisContext()(() => box, esc);
   paint({m: {}, rd});
   const [shown, folded] = box.innerHTML.split('<details>');   // six notes show; the rest sit in a fold the reader can open, so none is lost
   assert.ok(shown.includes('No type was given') && shown.includes('Total 4') && !shown.includes('Total 5'), 'six notes are listed');
@@ -647,6 +648,12 @@ test('standing notices come first, and the message box folds the rest away witho
   rd.warnings.pop();
   paint({m: {}, rd});
   assert.ok(box.innerHTML.includes('And 1 more note.'));
+  // The same text again is not rewritten (a screen reader would repeat it), and an error panel that speaks for itself mutes the box.
+  const w = box.writes; paint({m: {}, rd});
+  assert.equal(box.writes, w);
+  assert.equal(box.live, 'polite');
+  paint({m: {}, rd}, true);
+  assert.equal(box.live, 'off');
 });
 
 test('account flux leaves out a computed line whatever its type, and keeps a typed account that only starts like one', () => {
@@ -933,6 +940,165 @@ test('sum rows: a counted row that may be a total is flagged beside the result, 
   assert.ok(html.includes('${v.rd && v.rd.counted ? `<div class="check">'), 'the line is drawn right after the check line');
 });
 
+test('sum rows: the one row that equals the sum of all the others can be left out on request, and put back', () => {
+  // Rotor + Company cars + Pump = 170, 3,100 to 185, 2,970, which All products states. Counted, the bridge doubles to 6,200 to 5,940.
+  const t = 'item,base_units,base_revenue,actual_units,actual_revenue\nRotor,100,1000,120,1320\nCompany cars,50,2000,40,1520\nPump,20,100,25,130\nAll products,170,3100,185,2970\n';
+  const kept = C.read('pvm', t), left = C.read('pvm', t, true);
+  assert.deepEqual([kept.total, kept.left, pvmB(kept)], [5, undefined, [6200, 5940]]);
+  assert.deepEqual([left.total, left.left, left.counted, left.rows.map(r => r.item), pvmB(left)], [5, true, undefined, ['Rotor', 'Company cars', 'Pump'], [3100, 2970]]);
+  assert.deepEqual(left.warnings, [{row: 5, msg: '“All products” equals the sum of the other 3 rows, so it was left out, as you chose. Put it back under the chart.'}]);
+  // The check line and the commentary are built from the rebuilt bridge: 3,100 less 2,970 is 130.
+  const B = C.bridge(C.pvm(left.rows), {}), F = C.formatter('auto', 'auto', [B.start, B.end]);
+  assert.match(C.check(B, F).text, /−\$130 total/);
+  assert.match(C.commentary(B, F, {subject: 'Revenue', baseNoun: 'plan'})[0], /^Revenue was \$2,970, \$130 \(4\.2%\) below plan of \$3,100/);
+  // Rate usage, account flux and a walk: each offers its grand total, and leaving it out gives the true bridge.
+  const ru = C.read('ru', 'item,base_qty,base_amount,actual_qty,actual_amount\nX,100,2000,110,2420\nY,50,1500,40,1300\nZ,10,500,12,600\nAll labor,160,4000,162,4320\n', true);
+  assert.deepEqual([ru.total, ru.left, ru.rows.length], [5, true, 3]);
+  const fx = C.read('flux', 'account,type,base,actual\nRent,expense,120000,120000\nTravel,expense,45000,62000\nMaterials,expense,400000,460000\nCompany,expense,565000,642000\n', true);
+  assert.deepEqual([fx.total, fx.left, ends(C.bridge(C.flux(fx.rows), {}))], [5, true, [565000, 642000]]);
+  const wt = 'label,amount,category\nStart,1000,start\nLabor,600,\nMaterial,400,\nOverall,1000,\nEnd,2000,end\n', wk = C.read('walk', wt), wl = C.read('walk', wt, true);
+  assert.deepEqual([wk.total, C.walk(1000, wk.rows, 2000).unexplained, wl.left, C.walk(1000, wl.rows, 2000).unexplained], [5, -1000, true, 0]);
+});
+
+test('sum rows: with several flagged rows, only a row that ties all the others is offered, so a chance tie is never left out', () => {
+  // Company cars, Fuel and Tolls each equal the sum of two others by chance; none equals all the others, so nothing is offered.
+  const lines = 'item,base_units,base_revenue,actual_units,actual_revenue\nCompany cars,10,1000,10,1000\nFuel,10,1000,10,1000\nTolls,10,1000,10,1000\nParking,20,4000,30,5000\n';
+  assert.equal(C.read('pvm', lines).total, undefined);
+  // Add their grand total, 50, 7,000 to 60, 8,000: only row 6 is offered. Left out, the chance ties stay counted and named, as before.
+  const g = C.read('pvm', lines + 'All vehicles,50,7000,60,8000\n'), gl = C.read('pvm', lines + 'All vehicles,50,7000,60,8000\n', true);
+  assert.equal(g.total, 6);
+  assert.match(g.counted, /^Rows 2 to 4 and 6 are counted as drivers/);
+  assert.deepEqual([gl.rows.length, pvmB(gl), gl.counted], [4, [7000, 8000], 'Rows 2 to 4 are counted as drivers, though each may be a total. If one is, remove it. The notes under the data box say why.']);
+  // Subtotals and a grand total: the grand total does not equal all the others while the subtotals are counted, so nothing is offered.
+  assert.equal(C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nWidget A,100,1000,120,1320\nWidget B,50,2000,40,1520\nEast,150,3000,160,2840\nGadget,20,500,25,650\nWest,20,500,25,650\nAll products,170,3500,185,3490\n').total, undefined);
+  // A walk step with no total word is never offered, even when it equals all the other steps: Big 600 = 100 + 200 + 300. Group A ties
+  // rows 3 to 4 and is named, but does not equal all the others.
+  const walk = C.read('walk', 'label,amount,category\nStart,1000,start\nLabor,100,\nMaterial,200,\nGroup A,300,\nBig,600,\n');
+  assert.deepEqual([walk.total, walk.counted], [undefined, 'Row 5 is counted as a step, though it may be a total. If it is, remove it. The notes under the data box say why.']);
+  // Two rows that each equal all the others (100 = 100 − 100 + 100) offer nothing: leaving out one would not settle which.
+  assert.equal(C.read('flux', 'account,type,base,actual\nA,expense,100,100\nB,expense,-100,-100\nC,expense,100,100\nD,expense,100,100\n').total, undefined);
+  for (const m of ['pvm', 'ru', 'flux', 'walk']) for (const s of [C.SAMPLES[m], C.TEMPLATES[m]]) assert.equal(C.read(m, s, true).total, undefined, m);
+});
+
+test('sum rows: the counted line names at most eight rows, then how many more', () => {
+  let t = 'account,type,base,actual\n'; // 2,000 lines of 1,000 to 9,000, each moving by up to 2,000: hundreds tie by chance
+  for (let i = 0, s = 1; i < 2000; i++) { s = s * 16807 % 2147483647; const b = (1 + s % 9) * 1000; s = s * 16807 % 2147483647; t += `A${i},expense,${b},${b + (s % 5 - 2) * 1000}\n`; }
+  const rd = C.read('flux', t), listed = rd.counted.match(/^Rows (.*) and (\d,\d{3}|\d{1,3}) more are counted/); // past 999 the count has a thousands separator
+  assert.ok(listed, rd.counted.slice(0, 120));
+  assert.equal(listed[1].split(/, /).flatMap(p => { const [a, b] = p.split(' to ').map(Number); return b ? Array.from({length: b - a + 1}, (_, i) => a + i) : [a]; }).length, 8);
+  assert.ok(rd.counted.length < 240, `${rd.counted.length} characters`);
+  // Eight sections, each Region = A + B by its figures and named: eight rows are listed with no "more"; a ninth adds "and 1 more".
+  let r = 'account,type,base,actual\n';
+  for (let i = 0; i < 9; i++) { const a = 1000 + i * 7, b = 2000 + i * 3; r += `A${i},expense,${a},${a + 5}\nB${i},expense,${b},${b + 9}\nRegion ${i},expense,${a + b},${a + b + 14}\n`; }
+  const eight = r.split('\n').slice(0, 25).join('\n') + '\n';
+  assert.equal(C.read('flux', eight).counted, 'Rows 4, 7, 10, 13, 16, 19, 22 and 25 are counted as drivers, though each may be a total. If one is, remove it. The notes under the data box say why.');
+  assert.match(C.read('flux', r).counted, /^Rows 4, 7, 10, 13, 16, 19, 22, 25 and 1 more are counted as drivers/);
+  for (let i = 9; i < 1009; i++) { const a = 1000 + i * 7, b = 2000 + i * 3; r += `A${i},expense,${a},${a + 5}\nB${i},expense,${b},${b + 9}\nRegion ${i},expense,${a + b},${a + b + 14}\n`; }
+  assert.match(C.read('flux', r).counted, /^Rows 4, 7, 10, 13, 16, 19, 22, 25 and 1,001 more are counted as drivers/);
+});
+
+test('sum rows: a row only near the sum of all the others is not offered, and keeps its note with the difference', () => {
+  // Lump sum bonus says 9,000 and 9,000; the other two rows add to 8,000 and 8,000. Two summed rows allow 1,000 for a note, but "equals"
+  // needs the row within half a unit (500) of the sum, so no button: the row stays counted and named, with its difference.
+  const t = 'account,type,base,actual\nConsulting 1,expense,5000,5000\nLump sum bonus,expense,9000,9000\nRotor 3,expense,3000,3000\n';
+  for (const leave of [false, true]) {
+    const rd = C.read('flux', t, leave);
+    assert.deepEqual([rd.total, rd.left, rd.rows.length], [undefined, undefined, 3]);
+    assert.equal(rd.counted, 'Row 3 is counted as a driver, though it may be a total. If it is, remove it. The notes under the data box say why.');
+    assert.deepEqual(rd.warnings, [{row: 3, msg: '“Lump sum bonus” equals the sum of the other 2 rows and is counted as a driver. The difference is 1,000 in base and 1,000 in actual. If it is a total, remove it.'}]);
+  }
+  // Rotor 1 is 6,000 and 6,000; the rows below add to 5,000 and 6,000: 1,000 off in base, so no offer either.
+  assert.equal(C.read('flux', 'account,type,base,actual\nRotor 1,expense,6000,6000\nFreight 2,expense,5000,5000\nFreight 3,expense,0,1000\n').total, undefined);
+  // A row left out by its name is never offered, even when it equals all the others.
+  const named = C.read('pvm', 'item,base_units,base_revenue,actual_units,actual_revenue\nRotor,100,1000,120,1320\nCompany cars,50,2000,40,1520\nPump,20,100,25,130\nProducts total,170,3100,185,2970\n', true);
+  assert.deepEqual([named.total, named.left, named.rows.length], [undefined, undefined, 3]);
+});
+
+// Runs a slice of the page script with stubs for what it touches, so the page's own code is tested, not a copy.
+const pageCode = (from, to, args, ret) => new vm.Script(`(function (${args}) {${html.slice(html.indexOf(from), html.indexOf(to))}\nreturn ${ret};})`, {filename: 'index.html#page'}).runInThisContext();
+
+test('the page line names the offered row and its button, before and after it is left out', () => {
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()();
+  const line = pageCode('const leaveLine = ', 'function leaveOut(', 'esc', 'leaveLine')(esc), text = h => h.replace(/<[^>]+>/g, '');
+  assert.equal(line({}), '');
+  const offer = line({total: 5}), left = line({total: 5, left: true});
+  assert.equal(text(offer), '■Row 5 equals the sum of all the other counted rows. Leave out row 5');
+  assert.match(offer, /<button class="link" type="button" data-act="leave">Leave out row 5<\/button>/);
+  assert.equal(text(left), '■Row 5 equals the sum of all the other counted rows, so it is left out, as you chose. The bridge is rebuilt without it. Put row 5 back');
+  assert.match(left, /<button class="link" type="button" data-act="putback">Put row 5 back<\/button>/);
+  assert.ok(html.includes('${leaveLine(v.rd)}') && html.includes("else if (act === 'leave' || act === 'putback') leaveOut(act);"), 'drawn beside the result and wired to the buttons');
+  assert.ok(html.includes('rd = C.read(mode, m.text, S.leave)'), 'the bridge, its exports and the commentary are built from the same read');
+  assert.match(html, /@media print\{[^\n]*\.check \.link\{display:none/);
+});
+
+test('the page leaves the row out and puts it back in one action, moves focus to the undo button, and says so once', () => {
+  const S = {leave: false}, view = {rd: {total: 5}}, log = [];
+  const $ = sel => sel === '#out h1' ? {textContent: `Headline ${S.leave ? 'rebuilt' : 'doubled'}`} : {focus: () => log.push(`focus ${sel}`)};
+  // render(true): the message box stays quiet, so each action is heard once, in the same pattern both ways.
+  const leaveOut = pageCode('function leaveOut(', 'const tabbable = ', 'S, view, $, render, say', 'leaveOut')(S, view, $, q => log.push(`render ${S.leave} quiet ${q}`), t => log.push(`say ${t}`));
+  leaveOut('leave');
+  assert.deepEqual(log.splice(0), ['render true quiet true', 'focus [data-act="putback"]', 'say Row 5 is left out. Headline rebuilt']);
+  leaveOut('putback');
+  assert.deepEqual(log.splice(0), ['render false quiet true', 'focus [data-act="leave"]', 'say Row 5 is counted again. Headline doubled']);
+  assert.ok(html.includes('paintMsgs(v, v.rd.errors.length > 0 || quiet);'), 'a quiet render mutes the message box');
+});
+
+test('tables are named by their heading, each body row has a row header, and each expander names the rows it opens', () => {
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()();
+  const {driversGrid, gridHTML, gridRows} = pageCode('const mark = ', 'function detailGrid(', 'esc', '{driversGrid, gridHTML, gridRows}')(esc);
+  const res = C.pvm(rows('pvm', C.SAMPLES.pvm), {}), B = C.bridge(res, {}), F = C.formatter('auto', 'auto', [B.start, B.end]);
+  const g = driversGrid({B, F, res, ctx: {}}), h = gridHTML(g, 'hDrv'), body = h.split('<tbody>')[1];
+  assert.ok(h.startsWith('<table aria-labelledby="hDrv"><thead><tr><th scope="col">Driver</th>'));
+  const trs = body.split('<tr').slice(1);
+  assert.equal(trs.length, g.rows.length);
+  trs.forEach((tr, i) => assert.ok(g.rows[i].ui ? !tr.includes('<th') : tr.includes('><th scope="row">') && (tr.match(/<th /g) || []).length === 1, `row ${i}`));
+  const ctl = [...h.matchAll(/aria-controls="([^"]+)"/g)].map(m => m[1].split(' '));
+  assert.equal(ctl.length, g.rows.filter(r => r.kids).length);
+  assert.ok(ctl.length > 0);
+  for (const ids of ctl) for (const id of ids) assert.ok(h.includes(` id="${id}" data-p=`), id);
+  assert.deepEqual(ctl.flat().length, g.rows.filter(r => r.cls === 'kid' && !r.ui).length, 'every drill-down row is named once');
+  assert.equal(gridRows(g)[0][0], 'Driver'); // exports read the grid, not the markup
+  assert.ok(html.includes('<h2 id="hDrv">Drivers</h2>') && html.includes("gridHTML(dg, 'hDrv')") && html.includes('<h2 id="hDet">${esc(det.title)}</h2>') && html.includes("gridHTML(det, 'hDet')"));
+});
+
+test('a table scroller is a Tab stop only while it overflows, and the floating main button comes just before the data box', () => {
+  const box = (sw, cw) => ({scrollWidth: sw, clientWidth: cw, tabIndex: -1, removeAttribute(k) { if (k === 'tabindex') this.tabIndex = -1; }});
+  const a = box(560, 560), b = box(1047, 338);
+  const tabbable = pageCode('const tabbable = ', 'function render(', '$$', 'tabbable')(() => [a, b]);
+  tabbable();
+  assert.deepEqual([a.tabIndex, b.tabIndex], [-1, 0]);
+  a.scrollWidth = 600; b.clientWidth = 1200; tabbable();
+  assert.deepEqual([a.tabIndex, b.tabIndex], [0, -1]);
+  assert.ok(html.includes("$$('.scroll, .scroll table').forEach(e => ro.observe(e));") && !/class="scroll" tabindex/.test(html), 'checked on render and on every resize');
+  const log = [], el = name => ({before: x => log.push(`${x.n} before ${name}`), append: x => log.push(`${x.n} into ${name}`), n: name});
+  const q = {matches: true}, $ = sel => ({'#data': el('data'), '.acts': el('header'), '#go': {n: 'go'}})[sel];
+  const dock = pageCode('const float = ', 'dock(); float', 'matchMedia, $', 'dock')(() => q, $);
+  dock(); q.matches = false; dock();
+  assert.deepEqual(log, ['go before data', 'go into header']);
+  assert.match(html, /@media\(max-width:600px\) and \(min-height:480px\)\{#go\{position:fixed/);
+  assert.match(html, /@media print\{\.acts,#go,/);
+});
+
+test('the choice resets on new data box content and on a new bridge type, by tab or by address', () => {
+  const S = {mode: 'pvm', leave: true, pvm: {text: 'a'}, ru: {text: 'b'}}, C = {read: () => ({errors: ['stop']}), SAMPLES: {}};
+  const load = pageCode('function load(', 'function setMode(', 'S, C, sync, render', 'load')(S, C, () => {}, () => {});
+  load('a');
+  assert.equal(S.leave, true, 'the same data rebuilt keeps the choice');
+  load('a, edited');
+  assert.equal(S.leave, false, 'new data starts with every row counted');
+  let onHash;
+  const location = {hash: ''}, win = {addEventListener: (k, f) => { if (k === 'hashchange') onHash = f; }};
+  const MODES = {pvm: {id: 'price-volume-mix'}, ru: {id: 'rate-usage'}}, ORDER = ['pvm', 'ru'];
+  const setMode = new vm.Script(`(function (S, MODES, ORDER, location, history, window, sync, render) {${html.slice(html.indexOf('function setMode('), html.indexOf('async function readFile('))}
+${html.match(/^window\.addEventListener\('hashchange'.*$/m)[0]}\nreturn setMode;})`).runInThisContext()(S, MODES, ORDER, location, {replaceState() {}}, win, () => {}, () => {});
+  S.leave = true; setMode('pvm', true);
+  assert.equal(S.leave, true, 'the same type again keeps the choice');
+  S.leave = true; location.hash = '#rate-usage'; onHash();
+  assert.deepEqual([S.mode, S.leave], ['ru', false], 'a hash change to another type resets it');
+  S.leave = true; setMode('pvm', true);
+  assert.deepEqual([S.mode, S.leave], ['pvm', false], 'a tab to another type resets it');
+});
+
 test('sum rows: a weak-word line is summed like any other row and ends no section', () => {
   // Rent 120,000 and 120,000; Group insurance 51,000 and 52,000; Travel 45,000 and 62,000; Materials 400,000 and 460,000; Freight 30,000 and 35,000.
   // All five: 646,000 and 729,000. Group insurance is a real line, so a total over it must count it.
@@ -1021,4 +1187,22 @@ test('the built-in samples and templates read as before: every row, no note', ()
     const rd = C.read(m, text);
     assert.deepEqual([rd.errors, rd.warnings, rd.rows.length], [[], [], n], m);
   }
+});
+
+test('the offered row is named by the sum the line beside the result states', () => {
+  // The row equals all five others exactly and, within the allowance, a shorter run: one "equals" claim, not two.
+  const rd = C.read('flux', 'account,type,base,actual\nScrap 1,expense,8000,8000\nPump 2,expense,3000,3000\nAll-in rate,expense,-10000,-10000\nConsulting 4,expense,3000,5000\nSpares 5,expense,-6000,-6000\nTravel 6,expense,8000,10000\n');
+  assert.equal(rd.total, 5);
+  assert.equal(rd.warnings.find(w => w.row === 5).msg, kept('Consulting 4', 'the sum of the other 5 rows'));
+});
+
+test('the "Show all" row of a long drill-down stays an ordinary cell', () => {
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()();
+  const {driversGrid, gridHTML} = pageCode('const mark = ', 'function detailGrid(', 'esc', '{driversGrid, gridHTML}')(esc);
+  const [head, first] = C.SAMPLES.pvm.split('\n'), text = [head, ...Array.from({length: 12}, (_, i) => first.replace(/^[^,]*/, `Item ${i + 1}`))].join('\n');
+  const res = C.pvm(rows('pvm', text), {}), B = C.bridge(res, {}), F = C.formatter('auto', 'auto', [B.start, B.end]);
+  const g = driversGrid({B, F, res, ctx: {}}), trs = gridHTML(g, 'hDrv').split('<tbody>')[1].split('<tr').slice(1);
+  const ui = g.rows.flatMap((r, i) => r.ui ? [i] : []);
+  assert.ok(ui.length > 0, 'twelve items give a Show all row');
+  for (const i of ui) assert.ok(!trs[i].includes('<th') && trs[i].includes('data-all'), `row ${i}`); // a control, not a row of data
 });

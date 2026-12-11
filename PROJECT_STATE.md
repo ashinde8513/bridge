@@ -1,12 +1,12 @@
 # PROJECT STATE — bridge
 
-Last updated: 2026-12-09
+Last updated: 2026-12-11
 
 ## Current status
 - Bridge is one self-contained page, `index.html`, with no build step, no dependency and no network request. It turns two columns of numbers into a waterfall chart, a driver table and commentary.
 - It has four bridge types: Price · Volume · Mix (revenue or gross margin), Rate · Usage (with the earned value cost-variance convention), Account flux (materiality thresholds and typed explanations) and Walk (with an Unexplained step when the entered end does not tie).
 - Each type gives a headline slab with six tiles, an SVG waterfall, a driver table with drill-down, commentary built only from the numbers and the typed explanations, and a check line showing the residual. Exports are PNG at 2x, SVG, copy image, CSV, tab-separated copy and print.
-- `tests/bridge.test.js` holds 73 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
+- `tests/bridge.test.js` holds 84 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
 - Sum rows (2026-12-09): a row that is the sum of other rows is recognised by its figures. A row named Total, Subtotal, Grand total, Company total, Program total or Sum that ties is left out with a note. Any other row that ties is kept and named, and one line under the check line says so.
 - Every sample is invented: Northwind Components, Tamarack Instruments and the Dunlin-2 program.
 - Bridge is public. The source is at https://github.com/ashinde8513/bridge, and GitHub Pages serves `main` at https://ashinde8513.github.io/bridge/. The portfolio site resonance-ventures.com lists it with a card.
@@ -53,20 +53,30 @@ Last updated: 2026-12-09
 - In the commentary the largest single driver is the largest in the direction of the change. A larger step the other way is named in the sentence after it.
 - The export guard removes two invisible characters (U+FEFF and U+200B) before it looks for a formula sign. Others, such as U+2060 and U+200C, are left in place. Whether a spreadsheet runs a cell that starts with one of those was not tested.
 - In print, the commentary and the notes can split across two pages.
-- Sum rows: a total with a weak or ordinary name ("All products", "East") is kept and named, so the bridge stays doubled until the row is removed. In files of small round thousands a row can equal others by chance and gets the same note (24 to 35% of rows in generated account flux files of 5 to 40 lines). In a walk, a total with an ordinary name is not caught.
+- Sum rows: a total with a weak or ordinary name ("All products", "East") is kept and named, so the bridge stays doubled until the row is removed, unless it is the one row that equals all the other counted rows, which a button beside the result can leave out. In files of small round thousands a row can equal others by chance and gets the same note (24 to 35% of rows in generated account flux files of 5 to 40 lines). In a walk, a total with an ordinary name is not caught.
 
 - A lone dash in a number cell is read as zero, the way an accounting format prints zero.
 - The walk's check line can differ from the chart labels in the last digit, because each figure is rounded on its own.
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. Cap the line under the check line at 8 rows plus "and N more" (a review low: it lists every flagged row, so a file with thousands of noted rows gets a very long line). The text is built as `out.counted` in `index.html`; add a test in `tests/bridge.test.js`.
+1. Ask the owner to approve pushing branch `fix/a11y` (commits 6c92561, 3839730, 56e277c, d876954, 5ab139b and one commit that adds a test) and opening a pull request against `main`.
 2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
 3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
 4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
+5. Add browser checks for two behaviours no Node test can reach: a table scroller becomes a Tab stop when a resize makes it overflow, and the floating main button hides while the data box is on screen. A reviewer confirmed both by hand in Chromium.
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
+### 2026-12-11 — Claude — Leave-out control and accessibility fixes (branch fix/a11y)
+- Six commits on `fix/a11y` from `main` 8458f8b (the fifth, 5ab139b, is the last accessibility round and the sixth adds one test): 6c92561 adds the leave-out control, 3839730 makes the table scrollers keyboard reachable and announces results, 56e277c offers the control only on an exact tie, and d876954 makes the offered row's note name the same sum as the line and tightens the print test.
+- The control offers to leave out the one row that equals all the other counted rows, and only on an exact tie at the file's rounding. Wrong offers on 3-row account flux files at $1K to $10K: 5.57% before, 0.97% after, none inexact. A second button puts the row back, and the choice resets on new data or a new bridge type.
+- The line under the check line names at most 8 rows plus "and N more".
+- Table scrollers are reachable by keyboard, results are announced, and field borders pass 3:1 contrast. The last round names each table by its heading, gives every body row a row header, gives expanders `aria-controls`, makes a scroller a Tab stop only while it overflows, puts the floating main button after the results in the Tab order, and makes Leave out and Put back each speak one message.
+- Reviews: one review of the control, one narrow re-check (verdict: ship), one accessibility audit and one re-measure (8 of 13 findings closed, then the last round). A final check of the whole branch at 5ab139b said ship, with 0 High and 0 Medium: no figure, export or printed text differs from d876954 in 24 page states.
+- 84 tests. Browser checks in the Chromium and WebKit engines.
+- Not verified: Firefox, real Safari, a real screen reader, a real printed PDF and the real clipboard.
+
 ### 2026-12-09 — Claude — Sum rows recognised by their figures
 - Fault on the published page: a row named "Company total", "All products", "Sum" or "Program total" was counted as a driver, so the bridge doubled.
 - Fix: a total is recognised by its figures (it equals the rows above or below it, or all other rows), not only by three names. A row named with total or sum that ties is left out and named. Any other row that ties is kept and named, and one line under the check line says so, because a word such as "Company" or "All" is common in real names.
@@ -80,8 +90,3 @@ Last updated: 2026-12-09
 - Every note can now be read: the two standing notices come first, six notes show, and the rest sit in a fold.
 - A third review of that round found 6 issues, fixed with tests: a computed line in account flux is left out whatever its type and whatever decoration its name carries, a name that only starts like one stays in when its type says revenue or expense, the commentary states the roll-up's net when it outweighs every named driver, and a zero-width character inside exported text no longer becomes a space.
 - Published the same day: the repository is public, the `test` workflow passed on GitHub and GitHub Pages serves the page. The card on resonance-ventures.com links to it.
-
-### 2026-12-04 — Claude — Review, two fix rounds and local commit
-- Ran an independent review and fixed its findings. Results that could mislead: the Unexplained step and check line, earned value chart labels, the account flux column header, stale explanations cleared when a number changes, a type and `favorable_when` conflict stops the load, and Other is never named as the largest driver. Input: a comma only as a thousands separator, two negative markers refused, Forecast columns, row and column named in warnings. Export: drill-down rows left out of the driver export, small prices keep their decimals.
-- The chart now draws at a fallback width inside a frame that has no size yet, so an embedded copy is never empty.
-- Renamed two sample names that could be read as a real program or product. All samples are invented.

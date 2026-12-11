@@ -51,7 +51,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #setd[open]>summary{margin-bottom:8px}
 .f{display:flex;flex-direction:column;gap:6px}
 .f>label,.f>.lab,.inp>label,.walkf label{font-size:13px;font-weight:500;color:var(--slate)}
-.f input:not([type=radio]):not([type=checkbox]),.f select,textarea,.walkf input{padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);min-height:44px;font-size:16px}
+.f input:not([type=radio]):not([type=checkbox]),.f select,textarea,.walkf input{padding:10px 12px;border:1px solid var(--slate);border-radius:10px;background:var(--panel);min-height:44px;font-size:16px}
 .pair{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--slate)}
 .pair input{width:9.5em}
 .pair input.n{width:6.5em}
@@ -94,14 +94,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle}
 th:first-child,td:first-child,th.l,td.l{text-align:left}
-td:first-child{white-space:normal;min-width:10em}
-th{font-weight:700;color:var(--slate);font-size:13px}
+td:first-child,tbody th{white-space:normal;min-width:10em}
+thead th{font-weight:700;color:var(--slate);font-size:13px}
+tbody th{font-weight:inherit}
 .scroll{overflow-x:auto}
 .scroll th:first-child,.scroll td:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
-tr.tot td{font-weight:800}
-tr.kid td{color:var(--slate);font-size:13px}
-tr.kid td:first-child{padding-left:28px}
-td:has(.exp),td:has(.link){padding-block:0}
+tr.tot td,tr.tot th{font-weight:800}
+tr.kid td,tr.kid th{color:var(--slate);font-size:13px}
+tr.kid td:first-child,tr.kid th{padding-left:28px}
+th:has(.exp),td:has(.link){padding-block:0}
 td:has(.why){padding-block:4px}
 .exp{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;font-weight:700;min-height:44px;min-width:44px}
 .exp:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -114,7 +115,7 @@ td:has(.why){padding-block:4px}
 .g{color:var(--green)}.r{color:var(--red)}.n{color:var(--slate)}
 .pill{display:inline-block;font-size:12px;font-weight:800;border:1px solid var(--amber);color:var(--amber);border-radius:999px;padding:1px 8px;margin-left:6px}
 ::placeholder{color:var(--slate);opacity:1}
-td input.why{width:100%;min-width:15em;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);font-size:14px;min-height:44px;text-align:left}
+td input.why{width:100%;min-width:15em;padding:8px 10px;border:1px solid var(--slate);border-radius:8px;background:var(--panel);font-size:14px;min-height:44px;text-align:left}
 .msg{border:1px solid var(--rule);border-left:4px solid var(--amber);border-radius:10px;padding:10px 14px;font-size:14px;display:grid;gap:4px;margin-top:10px}
 .msg.bad{border-left-color:var(--red);background:var(--redwash)}
 .msg.ok{border-left-color:var(--green)}
@@ -142,9 +143,9 @@ textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SF
 @media(max-width:600px){#setd>summary{display:flex}.set-band{padding-block:8px}.acts{margin-left:0;width:100%}.acts .btn{flex:1;justify-content:center}table{font-size:13px}th,td{padding:6px}textarea{font-size:16px}.kpi b{font-size:21px}.walkf{grid-template-columns:minmax(0,1fr)}.pair input{width:7em}.pair input.n{width:5.5em}.tabs button{flex:1 1 40%}.cmt{font-size:16px}}
 @media(max-width:360px){.kpi b{font-size:17px}.scroll th:first-child,.scroll td:first-child{min-width:88px;max-width:88px;white-space:normal;overflow-wrap:anywhere}}
 /* On a phone the main button floats in thumb reach; a very short window keeps it in the header. */
-@media(max-width:600px) and (min-height:480px){.acts .btn.primary{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}.atdata .acts .btn.primary{display:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{.acts,.tabs,.set-band,#data,.tools,.tip,.exp::before{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child{min-width:7em}.exp,.link{min-height:0}}
+@media(max-width:600px) and (min-height:480px){#go{position:fixed;left:16px;right:16px;justify-content:center;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}.atdata #go{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+@media print{.acts,#go,.tabs,.set-band,#data,.tools,.tip,.exp::before,.check .link{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child,tbody th{min-width:7em}.exp,.link{min-height:0}}
 </style>
 </head>
 <body>
@@ -152,7 +153,7 @@ textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SF
   <div class="mark"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="3" y="15" width="7" height="13" rx="1.5" fill="var(--ink)"/><rect x="12.5" y="8" width="7" height="7" rx="1.5" fill="var(--violet)"/><rect x="22" y="4" width="7" height="24" rx="1.5" fill="var(--ink)"/></svg>Bridge <small>Variance bridges and commentary from two columns of numbers</small></div>
   <div class="acts">
     <span class="priv"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Runs in this tab. Nothing is uploaded.</span>
-    <button class="btn primary" type="button" data-act="go">Use your data</button>
+    <button class="btn primary" type="button" data-act="go" id="go">Use your data</button>
   </div>
 </div><div class="wrap"><div class="tabs" role="tablist" aria-label="Bridge type" id="tabs"></div></div></header>
 
@@ -384,7 +385,7 @@ const typeOf = v => {
 // Only used when the paste has no type column; the reader says so in a warning.
 const looksRevenue = name => { const n = String(name).toLowerCase(); return /(revenue|sales|income|gain|bookings)/.test(n) && !/(cost|expense|cogs|commission|marketing|tax|salar|wage|payroll|return|refund|discount|allowance)/.test(n); };
 
-function read(mode, text) {
+function read(mode, text, leave) { // leave: leave out the one row that equals the sum of all the others, as the user chose
   const out = {mode, rows: [], errors: [], warnings: [], ignored: [], labels: {}, meta: {}};
   const fail = (msg, fix) => { out.errors.push({msg, fix}); return out; };
   const t = parseTable(text), sc = SCHEMA[mode];
@@ -512,10 +513,10 @@ function read(mode, text) {
     if (!x.cand || x.r > 0 || (x.tie && !x.strong)) return;
     for (const w of [fits(j, j, n, Q), fits(j, -1, n, Q)]) { const v = w ? rank(j, w) : -Infinity; if (v > x.r) { x.r = v; x.tie = w; x.out = x.named || v > 0; } }
   });
-  const rowsIn = ls => { // "row 5", "rows 5 and 6", "rows 5, 7 to 9 and 12"
+  const rowsIn = (ls, more) => { // "row 5", "rows 5 and 6", "rows 5, 7 to 9 and 12", "rows 5, 7 and 3 more"
     const parts = [];
     for (let q = 0, e; q < ls.length; q = e + 1) { for (e = q; e + 1 < ls.length && ls[e + 1] === ls[e] + 1;) e++; if (e - q > 1) parts.push(`${ls[q]} to ${ls[e]}`); else { parts.push(ls[q]); e = q; } }
-    return `row${ls.length > 1 ? 's' : ''} ${joinAnd(parts)}`;
+    return `row${ls.length > 1 || more ? 's' : ''} ${joinAnd(more ? [...parts, more] : parts)}`;
   };
   const what = (j, w) => { // names exactly the rows summed: "row 5", "the sum of rows 3 to 8", "the sum of rows 3 to 8 except row 5"
     const sum = [], skip = [];
@@ -539,6 +540,11 @@ function read(mode, text) {
     w.k = w.F.C[w.b] - w.F.C[w.a + 1];
     return TOTAL_ROW.test(x.name) && w.k && x.c.some(v => v != null) ? ` It is ${fig(j, i => x.c[i])}; ${what(j, w)} is ${fig(j, i => sumOf(j, w, i))}.` : '';
   };
+  // The page offers to leave out a counted row only when it is the one row that equals the sum of all the other counted rows, within half a
+  // rounding unit per figure: "equals" holds at the file's own rounding, so a real line that is only near the rest is never offered.
+  const equal = (j, w) => w && keys.every((k, i) => all[j].c[i] == null || Math.abs(all[j].c[i] - sumOf(j, w, i)) <= U[i] / 2);
+  const whole = all.flatMap((x, j) => x.tie && !x.out && equal(j, fits(j, -1, n, B)) ? [j] : []), top = whole.length === 1 ? whole[0] : -1;
+  if (top >= 0) out.total = all[top].line;
   const said = {out: [], kept: [], word: []}, note = (kind, row, msg) => { if (said[kind].push(row) <= NOTES) out.warnings.push({row, msg: msg()}); };
   for (const [j, r] of t.rows.slice(1).entries()) {
     const txt = k => has(k) ? (r.cells[idx[k]] || '') : '';
@@ -559,8 +565,10 @@ function read(mode, text) {
     if (x.out) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out.${gap(j)} Rename it if it is a driver.`}); continue; }
     // The page does not guess: a tie it does not act on stays a driver and is named. A walk step with an ordinary name has one figure, so round
     // steps tie by chance (100 = 60 + 40); it is kept without a note, and an end row shows any double count as Unexplained.
+    if (leave && j === top) { out.left = true; out.warnings.push({row: r.line, msg: `“${name}” equals ${what(j, fits(j, -1, n, B))}, so it was left out, as you chose. Put it back under the chart.`}); continue; }
     const as = mode === 'walk' ? 'a step' : 'a driver';
-    if (x.tie && (mode !== 'walk' || (x.strong || x.weak))) note('kept', r.line, () => `“${name}” equals ${what(j, x.tie)} and is counted as ${as}.${off(j, x.tie)} If it is a total, remove it.`);
+    const tw = j === top && x.tie && off(j, x.tie) ? fits(j, -1, n, B) : x.tie; // the offered row is named by the sum the line beside the result states
+    if (x.tie && (mode !== 'walk' || (x.strong || x.weak))) note('kept', r.line, () => `“${name}” equals ${what(j, tw)} and is counted as ${as}.${off(j, tw)} If it is a total, remove it.`);
     else if (x.strong && x.c.some(v => v != null)) note('word', r.line, () => `“${name}” holds the word ${/tot/i.test(name) ? 'total' : 'sum'} and is counted as ${as}. If it is a total, remove it.`);
     if (mode === 'pvm' || mode === 'ru') {
       const [qk, pk, ak] = mode === 'pvm' ? ['units', 'price', 'revenue'] : ['qty', 'rate', 'amount'];
@@ -594,7 +602,7 @@ function read(mode, text) {
   }
   const lot = mode === 'walk' ? 'steps' : 'drivers', more = {out: `equal the sum of other rows, so they were left out as totals`, kept: `equal the sum of other rows and are counted as ${lot}`, word: `hold the word total and are counted as ${lot}`};
   // The notes sit under the data box, far below the chart, so the page also says beside the result that such rows are counted.
-  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus);
+  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus.slice(0, 8), sus.length > 8 && `${(sus.length - 8).toLocaleString('en-US')} more`);
   if (rs) out.counted = `${rs[0].toUpperCase()}${rs.slice(1)} ${one ? 'is' : 'are'} counted as ${one ? (mode === 'walk' ? 'a step' : 'a driver') : lot}, though ${one ? 'it' : 'each'} may be a total. If ${one ? 'it' : 'one'} is, remove it. The notes under the data box say why.`;
   for (const k in said) if (said[k].length > NOTES) out.warnings.push({msg: `${said[k].length - NOTES} more rows ${more[k]}: ${rowsIn(said[k].slice(NOTES))}.${k === 'out' ? '' : ' If they are totals, remove them.'}`});
   if (inferred.length) out.warnings.unshift({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
@@ -963,14 +971,15 @@ const MODES = {
       ['category', 'Optional. A row marked start or end fills the start and end boxes, and subtotal draws a running total.']]},
 };
 const ORDER = ['pvm', 'ru', 'flux', 'walk'];
-const S = {mode: 'pvm', unit: 'auto', dec: 'auto', topN: 8,
+const S = {mode: 'pvm', leave: false, unit: 'auto', dec: 'auto', topN: 8,
   pvm: {lb0: 'Plan', lb1: 'Actual', measure: 'revenue', combine: false},
   ru: {lb0: 'Earned', lb1: 'Actual', evm: true},
   flux: {lb0: 'Budget', lb1: 'Actual', matAmount: 50000, matPct: 10, notes: new Map()},
   walk: {higherFav: false, start: {label: 'Start', value: ''}, end: {label: 'End', value: ''}}};
 let view = {}, ro = null;
 
-const say = t => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = t; }, 30); };
+let sayT;
+const say = t => { $('#live').textContent = ''; clearTimeout(sayT); sayT = setTimeout(() => { $('#live').textContent = t; }, 30); }; // a newer message replaces one still waiting
 function flash(btn, text) {
   say(text);
   if (!btn) return;
@@ -981,9 +990,9 @@ function flash(btn, text) {
 async function copyText(text, btn) {
   try { await navigator.clipboard.writeText(text); }
   catch (e) {
-    const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(t); t.select();
+    const k = document.activeElement, t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(t); t.select();
     let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* refused */ }
-    t.remove();
+    t.remove(); if (k && k.focus) k.focus();
     if (!ok) return flash(btn, 'Copy was blocked');
   }
   flash(btn, 'Copied');
@@ -996,7 +1005,7 @@ function download(name, type, data) {
 
 // ---------- compute ----------
 function compute() {
-  const mode = S.mode, m = S[mode], rd = C.read(mode, m.text), v = {mode, m, rd};
+  const mode = S.mode, m = S[mode], rd = C.read(mode, m.text, S.leave), v = {mode, m, rd};
   if (rd.errors.length) return v;
   if (m.cleared) rd.warnings.unshift({msg: `Explanations were cleared for ${m.cleared} line${m.cleared === 1 ? '' : 's'} whose numbers or type changed.`});
   const o = {topN: S.topN, baseLabel: m.lb0, actualLabel: m.lb1};
@@ -1166,17 +1175,17 @@ const qty = v => nf(v % 1 ? 1 : 0)(v);
 const rate = v => v && Math.abs(v) < 1 ? v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4}).replace('-', '−') : nf(2)(v);
 const raw6 = v => v == null ? '' : String(+v.toFixed(6));
 // A grid is plain data: columns {h, f, left, html, tsv} and rows {c: raw cells, d: display overrides, cls, attr}.
-function gridHTML(g) {
+function gridHTML(g, by) { // by: the id of the heading that names the table
   const cell = (c, v, r, i) => c.html ? c.html(v, r) : esc(r.d && r.d[i] != null ? r.d[i] : v == null || v === '' ? (c.f ? '–' : '') : c.f ? c.f(v) : v);
-  return `<table><thead><tr>${g.cols.map((c, i) => `<th scope="col"${i && c.left ? ' class="l"' : ''}>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${
-    g.rows.map(r => `<tr${r.cls ? ` class="${r.cls}"` : ''}${r.attr || ''}>${g.cols.map((c, i) => `<td${i && c.left ? ' class="l"' : ''}>${r.ui && i ? '' : cell(c, r.c[i], r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return `<table aria-labelledby="${by}"><thead><tr>${g.cols.map((c, i) => `<th scope="col"${i && c.left ? ' class="l"' : ''}>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${
+    g.rows.map(r => `<tr${r.cls ? ` class="${r.cls}"` : ''}${r.attr || ''}>${g.cols.map((c, i) => { const t = i || r.ui ? 'td' : 'th'; return `<${t}${t === 'th' ? ' scope="row"' : ''}${i && c.left ? ' class="l"' : ''}>${r.ui && i ? '' : cell(c, r.c[i], r, i)}</${t}>`; }).join('')}</tr>`).join('')}</tbody></table>`;
 }
 // The same grid as raw values for Excel: numbers stay numbers, readings become words. Drill-down rows stay out, so a column sums once.
 const gridRows = g => [g.cols.map(c => c.h), ...g.rows.filter(r => !r.ui && r.cls !== 'kid').map(r => g.cols.map((c, i) => c.tsv ? c.tsv(r.c[i], r) : r.c[i] == null ? '' : r.c[i]))];
 
 function driversGrid(v) {
   const {B, F, res} = v, evm = !!v.ctx.evm, k = evm ? -1 : 1, isWalk = B.kind === 'walk';
-  const share = x => F.pct(x), name = (val, r) => r.kids ? `<button class="exp" type="button" aria-expanded="false" data-x="${r.id}">${esc(val)}</button>` : esc(val);
+  const share = x => F.pct(x), name = (val, r) => r.kids ? `<button class="exp" type="button" aria-expanded="false" aria-controls="${Array.from({length: r.kids}, (_, j) => `k${r.id}-${j}`).join(' ')}" data-x="${r.id}">${esc(val)}</button>` : esc(val);
   const cols = [{h: 'Driver', html: name}];
   if (isWalk) cols.push({h: 'Category', left: 1});
   cols.push({h: evm ? 'Cost variance' : res.basis === 'result' ? 'Effect on result' : 'Amount', f: F.signed}, {h: 'Share of change %', f: share, tsv: x => x == null ? '' : x * 100});
@@ -1190,8 +1199,8 @@ function driversGrid(v) {
     if (s.kind === 'subtotal') return rows.push(total(s.label, s.amount));
     run += s.amount;
     const items = s.items && s.items.length ? s.items : null;
-    rows.push({id: i, kids: !!items, un: s.unexplained, c: [s.label, ...(isWalk ? [s.category || ''] : []), k * s.amount, B.change ? s.amount / B.change : null, ...(isWalk ? [run] : []), s.fav]});
-    (items || []).forEach((it, j) => rows.push({cls: 'kid', plain: 1, attr: ` data-p="${i}"${j >= 8 ? ' data-more' : ''} hidden`, c: [it.label, ...pad, k * it.amount, B.change ? it.amount / B.change : null, ...(isWalk ? [null] : []), null]}));
+    rows.push({id: i, kids: items ? items.length : 0, un: s.unexplained, c: [s.label, ...(isWalk ? [s.category || ''] : []), k * s.amount, B.change ? s.amount / B.change : null, ...(isWalk ? [run] : []), s.fav]});
+    (items || []).forEach((it, j) => rows.push({cls: 'kid', plain: 1, attr: ` id="k${i}-${j}" data-p="${i}"${j >= 8 ? ' data-more' : ''} hidden`, c: [it.label, ...pad, k * it.amount, B.change ? it.amount / B.change : null, ...(isWalk ? [null] : []), null]}));
     if (items && items.length > 8) rows.push({cls: 'kid', plain: 1, ui: 1, attr: ` data-p="${i}" data-all hidden`, c: [null], d: [''], more: items.length});
   });
   if (evm) rows.push({cls: 'tot', c: ['Cost variance', -B.change, null, B.change ? B.change < 0 : null]}); // earned value less actual cost
@@ -1263,19 +1272,30 @@ function paintCommentary() {
   $('#cmt').innerHTML = paras.map(p => `<p>${prose(p)}</p>`).join('');
   v.commentary = paras.join('\n');
 }
-function paintMsgs(v) {
+let lastMsgs = '', built = false;
+function paintMsgs(v, alerted) { // alerted: the error panel in #out, or the caller, speaks, so #msgs stays quiet
   const rd = v.rd, where = e => e.row ? `Row ${e.row}${e.col ? `, column ${e.col}` : ''}. ` : '';
   let h = '';
   if (rd.errors.length) h += `<div class="msg bad"><b>This data could not be read.</b><ul>${rd.errors.slice(0, 6).map(e => `<li>${esc(where(e) + e.msg)} ${esc(e.fix || '')}</li>`).join('')}</ul>${rd.errors.length > 6 ? `<span>And ${rd.errors.length - 6} more.</span>` : ''}</div>`;
   else h += `<div class="msg ok"><span>${v.m.sample ? 'Sample data is loaded. ' : ''}Read ${rd.rows.length} row${rd.rows.length === 1 ? '' : 's'}.${rd.ignored.length ? ` Columns not used: ${esc(rd.ignored.join(', '))}.` : ''}</span></div>`;
   const note = w => `<li>${esc(where(w) + w.msg)}</li>`; // every note can be read: the first six are shown, the rest open on request
   if (rd.warnings.length) h += `<div class="msg"><b>Check these</b><ul>${rd.warnings.slice(0, 6).map(note).join('')}</ul>${rd.warnings.length > 6 ? `<details><summary>And ${rd.warnings.length - 6} more note${rd.warnings.length === 7 ? '' : 's'}.</summary><ul>${rd.warnings.slice(6).map(note).join('')}</ul></details>` : ''}</div>`;
-  $('#msgs').innerHTML = h;
+  $('#msgs').setAttribute('aria-live', alerted ? 'off' : 'polite');
+  if (h !== lastMsgs) $('#msgs').innerHTML = lastMsgs = h; // same text again is not news
 }
-function render() {
+// The one row that equals the sum of all the others: a line beside the result says so, with the button that leaves it out or puts it back.
+const leaveLine = rd => rd.total ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>Row ${rd.total} equals the sum of all the other counted rows${rd.left ? ', so it is left out, as you chose. The bridge is rebuilt without it.' : '.'} <button class="link" type="button" data-act="${rd.left ? 'putback' : 'leave'}">${rd.left ? `Put row ${rd.total} back` : `Leave out row ${rd.total}`}</button></span></div>` : '';
+function leaveOut(act) { // one action rebuilds the bridge; focus moves to the button that undoes it, and one announcement says what changed
+  const row = view.rd.total;
+  S.leave = act === 'leave'; render(true);
+  const u = $(`[data-act="${S.leave ? 'putback' : 'leave'}"]`); if (u) u.focus();
+  say(`Row ${row} is ${S.leave ? 'left out' : 'counted again'}. ${$('#out h1').textContent}`); // replaces the headline render queued, so it is read once
+}
+const tabbable = () => $$('.scroll').forEach(s => { if (s.scrollWidth > s.clientWidth) s.tabIndex = 0; else s.removeAttribute('tabindex'); }); // a Tab stop only while there is something to scroll
+function render(quiet) { // quiet: the caller announces the change itself, so the message box does not speak as well
   const v = view = compute();
   if (ro) ro.disconnect();
-  paintMsgs(v);
+  paintMsgs(v, v.rd.errors.length > 0 || quiet);
   if (v.mode === 'pvm') { $('#mMar').disabled = !v.can; $('#marWhy').hidden = !!v.can; if (!v.can && v.rd.rows.length) $('#mRev').checked = true; }
   if (v.rd.errors.length) {
     const e = v.rd.errors;
@@ -1294,18 +1314,18 @@ function render() {
       <div class="kpis">${kpis(v)}</div>
     </div>
     <div class="pane">
-      <div id="fighead"><h3>${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
+      <div id="fighead"><h3 aria-level="2">${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
       <div class="fig" id="fig"><svg class="wf" role="group" aria-label="${esc(`Waterfall chart. ${v.title}. The Drivers table below lists every step.`)}"></svg><div class="tip" id="tip" hidden></div></div>
       <p class="sub" id="cutnote" hidden>The scale is cut to show the steps, so the first and last bars are not drawn to scale.</p>
-      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}
+      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}${leaveLine(v.rd)}
       <div class="tools"><button class="btn" type="button" data-act="copyimg">Copy image</button><button class="btn" type="button" data-act="png" data-dl>Download PNG</button><button class="btn" type="button" data-act="svg" data-dl>Download SVG</button><button class="btn" type="button" data-act="copysvg" data-nodl>Copy SVG code</button><button class="btn" type="button" data-act="print" data-dl>Print or save as PDF</button></div>
     </div>
   </div></section>
   <section class="band tight"><div class="wrap two">
     <div><h2>Commentary</h2><div class="cmt" id="cmt"></div><div class="tools"><button class="btn" type="button" data-act="copycmt">Copy commentary</button></div></div>
-    <div><h2>Drivers</h2><div class="scroll">${gridHTML(dg)}</div><p class="sub">A share above 100% or below zero means other steps offset it.</p><div class="tools"><button class="btn" type="button" data-act="copydrv">Copy table for Excel</button><button class="btn" type="button" data-act="csvdrv" data-dl>Download CSV</button></div></div>
+    <div><h2 id="hDrv">Drivers</h2><div class="scroll" role="region" aria-label="Drivers, scrollable">${gridHTML(dg, 'hDrv')}</div><p class="sub">A share above 100% or below zero means other steps offset it.</p><div class="tools"><button class="btn" type="button" data-act="copydrv">Copy table for Excel</button><button class="btn" type="button" data-act="csvdrv" data-dl>Download CSV</button></div></div>
   </div></section>
-  ${det ? `<section class="band tight"><div class="wrap"><h2>${esc(det.title)}</h2><div class="scroll">${gridHTML(det)}</div>${det.note ? `<p class="sub">${esc(det.note)}</p>` : ''}<div class="tools"><button class="btn" type="button" data-act="copydet">Copy table for Excel</button><button class="btn" type="button" data-act="csvdet" data-dl>Download CSV</button></div></div></section>` : ''}`;
+  ${det ? `<section class="band tight"><div class="wrap"><h2 id="hDet">${esc(det.title)}</h2><div class="scroll" role="region" aria-label="${esc(det.title)}, scrollable">${gridHTML(det, 'hDet')}</div>${det.note ? `<p class="sub">${esc(det.note)}</p>` : ''}<div class="tools"><button class="btn" type="button" data-act="copydet">Copy table for Excel</button><button class="btn" type="button" data-act="csvdet" data-dl>Download CSV</button></div></div></section>` : ''}`;
   $$('[data-dl]').forEach(b => { b.hidden = framed; });
   $$('[data-nodl]').forEach(b => { b.hidden = !framed; });
   paintCommentary();
@@ -1315,14 +1335,18 @@ function render() {
   fig.addEventListener('focusin', e => { const g = e.target.closest('.bar'); if (!g) return; const r = fig.getBoundingClientRect(), b = g.getBoundingClientRect(); tip(+g.dataset.i, b.left - r.left + b.width / 2, b.top - r.top + 8); });
   fig.addEventListener('focusout', () => tip(-1));
   fig.addEventListener('keydown', e => { // one tab stop; arrows move between bars
+    if (e.key === 'Escape') return tip(-1); // the tooltip can be dismissed without moving
     const d = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key], g = e.target.closest('.bar');
     if (!d || !g) return;
     const next = fig.querySelector(`.bar[data-i="${+g.dataset.i + d}"]`);
     if (next) { e.preventDefault(); g.tabIndex = -1; next.tabIndex = 0; next.focus(); }
   });
+  if (built) say($('#out h1').textContent); built = true; // each rebuilt result is read out once; the first paint stays silent
   draw.n = 0; // a new analysis gets its own 15 seconds of width retries
   draw();
-  ro = new ResizeObserver(() => draw()); ro.observe($('#fighead')); // the heading is as wide as the chart and its height does not depend on it
+  tabbable();
+  ro = new ResizeObserver(es => { if (es.some(e => e.target.id === 'fighead')) draw(); tabbable(); }); // the heading is as wide as the chart and its height does not depend on it
+  ro.observe($('#fighead')); $$('.scroll, .scroll table').forEach(e => ro.observe(e)); // a resize or an opened row can start or stop an overflow
 }
 
 // ---------- controls ----------
@@ -1330,6 +1354,7 @@ function sync(keep) { // keep: leave the data box alone, so a typed, unbuilt edi
   const mode = S.mode, m = S[mode], M = MODES[mode];
   $$('#tabs button').forEach(b => { const on = b.dataset.k === mode; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   $('#panel').setAttribute('aria-labelledby', 'tab-' + mode);
+  document.title = `Bridge variance analysis: ${M.tab}`;
   $$('#set [data-for]').forEach(f => { f.hidden = !f.dataset.for.split(' ').includes(mode); });
   if (mode !== 'walk') { $('#lb0').value = m.lb0; $('#lb1').value = m.lb1; }
   $(S.pvm.measure === 'margin' ? '#mMar' : '#mRev').checked = true;
@@ -1349,6 +1374,7 @@ function sync(keep) { // keep: leave the data box alone, so a typed, unbuilt edi
 function load(text) {
   const mode = S.mode, m = S[mode];
   if (mode === 'flux' && !m.rows) m.rows = C.read(mode, m.text).rows; // the last read that built a bridge
+  if (text !== m.text) S.leave = false; // a choice to leave a row out holds for the data it was made on
   m.text = text; m.sample = text === C.SAMPLES[mode];
   const rd = C.read(mode, text);
   if (!rd.errors.length) {
@@ -1361,6 +1387,7 @@ function load(text) {
 }
 function setMode(mode, push) {
   if (!MODES[mode]) mode = 'pvm';
+  if (mode !== S.mode) S.leave = false;
   S.mode = mode;
   if (push) { try { history.replaceState(null, '', '#' + MODES[mode].id); } catch (e) { location.hash = MODES[mode].id; } }
   sync(); render();
@@ -1432,7 +1459,7 @@ document.addEventListener('click', async e => {
     if (act === 'go') { $('#data').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); $('#txt').focus({preventScroll: true}); }
     else if (act === 'build') load($('#txt').value);
     else if (act === 'file') $('#file').click();
-    else if (act === 'sample') load(C.SAMPLES[mode]);
+    else if (act === 'sample') { const inOut = !!b.closest('#out'); load(C.SAMPLES[mode]); if (inOut) { const h = $('#out h1'); h.tabIndex = -1; h.focus(); } } // the panel holding this button was just replaced
     else if (act === 'template') { $('#txt').value = C.TEMPLATES[mode]; load(C.TEMPLATES[mode]); $('#txt').focus(); }
     else if (act === 'dltemplate') download(`${name}-template.csv`, 'text/csv', C.TEMPLATES[mode]);
     else if (act === 'copycmt') await copyText(view.commentary, b);
@@ -1445,6 +1472,7 @@ document.addEventListener('click', async e => {
     else if (act === 'png') download(`${name}.png`, 'image/png', await png());
     else if (act === 'copyimg') { await navigator.clipboard.write([new ClipboardItem({'image/png': png()})]); flash(b, 'Copied'); }
     else if (act === 'print') window.print();
+    else if (act === 'leave' || act === 'putback') leaveOut(act);
   } catch (err) { flash(b, act === 'copyimg' ? 'Not allowed here' : 'That did not work'); }
 });
 
@@ -1454,6 +1482,9 @@ S.mode = ORDER.find(k => MODES[k].id === location.hash.slice(1)) || 'pvm';
 // On a phone the settings start folded so the answer is on the first screen; on a wide screen they are always open.
 const narrow = matchMedia('(max-width:600px)'), fold = () => { $('#setd').open = !narrow.matches; };
 fold(); narrow.addEventListener('change', fold);
+// Floating at the bottom, the main button comes in the Tab order just before the data box it leads to; otherwise it sits in the header.
+const float = matchMedia('(max-width:600px) and (min-height:480px)'), dock = () => { if (float.matches) $('#data').before($('#go')); else $('.acts').append($('#go')); };
+dock(); float.addEventListener('change', dock);
 window.addEventListener('beforeprint', () => draw(900)); // drawn for a 900px figure and scaled to the page, so ten bars stay upright and the headline and chart share page one
 window.addEventListener('afterprint', () => draw());
 // On a phone the main button floats in thumb reach and steps aside once the data box is on screen.
