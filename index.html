@@ -51,7 +51,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #setd[open]>summary{margin-bottom:8px}
 .f{display:flex;flex-direction:column;gap:6px}
 .f>label,.f>.lab,.inp>label,.walkf label{font-size:13px;font-weight:500;color:var(--slate)}
-.f input:not([type=radio]):not([type=checkbox]),.f select,textarea,.walkf input{padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);min-height:44px;font-size:16px}
+.f input:not([type=radio]):not([type=checkbox]),.f select,textarea,.walkf input{padding:10px 12px;border:1px solid var(--slate);border-radius:10px;background:var(--panel);min-height:44px;font-size:16px}
 .pair{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--slate)}
 .pair input{width:9.5em}
 .pair input.n{width:6.5em}
@@ -114,7 +114,7 @@ td:has(.why){padding-block:4px}
 .g{color:var(--green)}.r{color:var(--red)}.n{color:var(--slate)}
 .pill{display:inline-block;font-size:12px;font-weight:800;border:1px solid var(--amber);color:var(--amber);border-radius:999px;padding:1px 8px;margin-left:6px}
 ::placeholder{color:var(--slate);opacity:1}
-td input.why{width:100%;min-width:15em;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);font-size:14px;min-height:44px;text-align:left}
+td input.why{width:100%;min-width:15em;padding:8px 10px;border:1px solid var(--slate);border-radius:8px;background:var(--panel);font-size:14px;min-height:44px;text-align:left}
 .msg{border:1px solid var(--rule);border-left:4px solid var(--amber);border-radius:10px;padding:10px 14px;font-size:14px;display:grid;gap:4px;margin-top:10px}
 .msg.bad{border-left-color:var(--red);background:var(--redwash)}
 .msg.ok{border-left-color:var(--green)}
@@ -143,7 +143,7 @@ textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SF
 @media(max-width:360px){.kpi b{font-size:17px}.scroll th:first-child,.scroll td:first-child{min-width:88px;max-width:88px;white-space:normal;overflow-wrap:anywhere}}
 /* On a phone the main button floats in thumb reach; a very short window keeps it in the header. */
 @media(max-width:600px) and (min-height:480px){.acts .btn.primary{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}.atdata .acts .btn.primary{display:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
 @media print{.acts,.tabs,.set-band,#data,.tools,.tip,.exp::before,.check .link{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child{min-width:7em}.exp,.link{min-height:0}}
 </style>
 </head>
@@ -975,7 +975,8 @@ const S = {mode: 'pvm', leave: false, unit: 'auto', dec: 'auto', topN: 8,
   walk: {higherFav: false, start: {label: 'Start', value: ''}, end: {label: 'End', value: ''}}};
 let view = {}, ro = null;
 
-const say = t => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = t; }, 30); };
+let sayT;
+const say = t => { $('#live').textContent = ''; clearTimeout(sayT); sayT = setTimeout(() => { $('#live').textContent = t; }, 30); }; // a newer message replaces one still waiting
 function flash(btn, text) {
   say(text);
   if (!btn) return;
@@ -986,9 +987,9 @@ function flash(btn, text) {
 async function copyText(text, btn) {
   try { await navigator.clipboard.writeText(text); }
   catch (e) {
-    const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(t); t.select();
+    const k = document.activeElement, t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(t); t.select();
     let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* refused */ }
-    t.remove();
+    t.remove(); if (k && k.focus) k.focus();
     if (!ok) return flash(btn, 'Copy was blocked');
   }
   flash(btn, 'Copied');
@@ -1268,19 +1269,21 @@ function paintCommentary() {
   $('#cmt').innerHTML = paras.map(p => `<p>${prose(p)}</p>`).join('');
   v.commentary = paras.join('\n');
 }
-function paintMsgs(v) {
+let lastMsgs = '', built = false;
+function paintMsgs(v, alerted) { // alerted: the error panel in #out speaks, so #msgs stays quiet
   const rd = v.rd, where = e => e.row ? `Row ${e.row}${e.col ? `, column ${e.col}` : ''}. ` : '';
   let h = '';
   if (rd.errors.length) h += `<div class="msg bad"><b>This data could not be read.</b><ul>${rd.errors.slice(0, 6).map(e => `<li>${esc(where(e) + e.msg)} ${esc(e.fix || '')}</li>`).join('')}</ul>${rd.errors.length > 6 ? `<span>And ${rd.errors.length - 6} more.</span>` : ''}</div>`;
   else h += `<div class="msg ok"><span>${v.m.sample ? 'Sample data is loaded. ' : ''}Read ${rd.rows.length} row${rd.rows.length === 1 ? '' : 's'}.${rd.ignored.length ? ` Columns not used: ${esc(rd.ignored.join(', '))}.` : ''}</span></div>`;
   const note = w => `<li>${esc(where(w) + w.msg)}</li>`; // every note can be read: the first six are shown, the rest open on request
   if (rd.warnings.length) h += `<div class="msg"><b>Check these</b><ul>${rd.warnings.slice(0, 6).map(note).join('')}</ul>${rd.warnings.length > 6 ? `<details><summary>And ${rd.warnings.length - 6} more note${rd.warnings.length === 7 ? '' : 's'}.</summary><ul>${rd.warnings.slice(6).map(note).join('')}</ul></details>` : ''}</div>`;
-  $('#msgs').innerHTML = h;
+  $('#msgs').setAttribute('aria-live', alerted ? 'off' : 'polite');
+  if (h !== lastMsgs) $('#msgs').innerHTML = lastMsgs = h; // same text again is not news
 }
 function render() {
   const v = view = compute();
   if (ro) ro.disconnect();
-  paintMsgs(v);
+  paintMsgs(v, v.rd.errors.length > 0);
   if (v.mode === 'pvm') { $('#mMar').disabled = !v.can; $('#marWhy').hidden = !!v.can; if (!v.can && v.rd.rows.length) $('#mRev').checked = true; }
   if (v.rd.errors.length) {
     const e = v.rd.errors;
@@ -1299,7 +1302,7 @@ function render() {
       <div class="kpis">${kpis(v)}</div>
     </div>
     <div class="pane">
-      <div id="fighead"><h3>${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
+      <div id="fighead"><h3 aria-level="2">${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
       <div class="fig" id="fig"><svg class="wf" role="group" aria-label="${esc(`Waterfall chart. ${v.title}. The Drivers table below lists every step.`)}"></svg><div class="tip" id="tip" hidden></div></div>
       <p class="sub" id="cutnote" hidden>The scale is cut to show the steps, so the first and last bars are not drawn to scale.</p>
       <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}${v.rd.total ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>Row ${v.rd.total} equals the sum of all the other rows${v.rd.left ? ', so it is left out, as you chose. The bridge is rebuilt without it.' : '.'} <button class="link" type="button" data-act="${v.rd.left ? 'putback' : 'leave'}">${v.rd.left ? `Put row ${v.rd.total} back` : `Leave out row ${v.rd.total}`}</button></span></div>` : ''}
@@ -1308,9 +1311,9 @@ function render() {
   </div></section>
   <section class="band tight"><div class="wrap two">
     <div><h2>Commentary</h2><div class="cmt" id="cmt"></div><div class="tools"><button class="btn" type="button" data-act="copycmt">Copy commentary</button></div></div>
-    <div><h2>Drivers</h2><div class="scroll">${gridHTML(dg)}</div><p class="sub">A share above 100% or below zero means other steps offset it.</p><div class="tools"><button class="btn" type="button" data-act="copydrv">Copy table for Excel</button><button class="btn" type="button" data-act="csvdrv" data-dl>Download CSV</button></div></div>
+    <div><h2>Drivers</h2><div class="scroll" tabindex="0" role="region" aria-label="Drivers, scrollable">${gridHTML(dg)}</div><p class="sub">A share above 100% or below zero means other steps offset it.</p><div class="tools"><button class="btn" type="button" data-act="copydrv">Copy table for Excel</button><button class="btn" type="button" data-act="csvdrv" data-dl>Download CSV</button></div></div>
   </div></section>
-  ${det ? `<section class="band tight"><div class="wrap"><h2>${esc(det.title)}</h2><div class="scroll">${gridHTML(det)}</div>${det.note ? `<p class="sub">${esc(det.note)}</p>` : ''}<div class="tools"><button class="btn" type="button" data-act="copydet">Copy table for Excel</button><button class="btn" type="button" data-act="csvdet" data-dl>Download CSV</button></div></div></section>` : ''}`;
+  ${det ? `<section class="band tight"><div class="wrap"><h2>${esc(det.title)}</h2><div class="scroll" tabindex="0" role="region" aria-label="${esc(det.title)}, scrollable">${gridHTML(det)}</div>${det.note ? `<p class="sub">${esc(det.note)}</p>` : ''}<div class="tools"><button class="btn" type="button" data-act="copydet">Copy table for Excel</button><button class="btn" type="button" data-act="csvdet" data-dl>Download CSV</button></div></div></section>` : ''}`;
   $$('[data-dl]').forEach(b => { b.hidden = framed; });
   $$('[data-nodl]').forEach(b => { b.hidden = !framed; });
   paintCommentary();
@@ -1320,11 +1323,13 @@ function render() {
   fig.addEventListener('focusin', e => { const g = e.target.closest('.bar'); if (!g) return; const r = fig.getBoundingClientRect(), b = g.getBoundingClientRect(); tip(+g.dataset.i, b.left - r.left + b.width / 2, b.top - r.top + 8); });
   fig.addEventListener('focusout', () => tip(-1));
   fig.addEventListener('keydown', e => { // one tab stop; arrows move between bars
+    if (e.key === 'Escape') return tip(-1); // the tooltip can be dismissed without moving
     const d = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key], g = e.target.closest('.bar');
     if (!d || !g) return;
     const next = fig.querySelector(`.bar[data-i="${+g.dataset.i + d}"]`);
     if (next) { e.preventDefault(); g.tabIndex = -1; next.tabIndex = 0; next.focus(); }
   });
+  if (built) say($('#out h1').textContent); built = true; // each rebuilt result is read out once; the first paint stays silent
   draw.n = 0; // a new analysis gets its own 15 seconds of width retries
   draw();
   ro = new ResizeObserver(() => draw()); ro.observe($('#fighead')); // the heading is as wide as the chart and its height does not depend on it
@@ -1335,6 +1340,7 @@ function sync(keep) { // keep: leave the data box alone, so a typed, unbuilt edi
   const mode = S.mode, m = S[mode], M = MODES[mode];
   $$('#tabs button').forEach(b => { const on = b.dataset.k === mode; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   $('#panel').setAttribute('aria-labelledby', 'tab-' + mode);
+  document.title = `Bridge variance analysis: ${M.tab}`;
   $$('#set [data-for]').forEach(f => { f.hidden = !f.dataset.for.split(' ').includes(mode); });
   if (mode !== 'walk') { $('#lb0').value = m.lb0; $('#lb1').value = m.lb1; }
   $(S.pvm.measure === 'margin' ? '#mMar' : '#mRev').checked = true;
@@ -1439,7 +1445,7 @@ document.addEventListener('click', async e => {
     if (act === 'go') { $('#data').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); $('#txt').focus({preventScroll: true}); }
     else if (act === 'build') load($('#txt').value);
     else if (act === 'file') $('#file').click();
-    else if (act === 'sample') load(C.SAMPLES[mode]);
+    else if (act === 'sample') { const inOut = !!b.closest('#out'); load(C.SAMPLES[mode]); if (inOut) { const h = $('#out h1'); h.tabIndex = -1; h.focus(); } } // the panel holding this button was just replaced
     else if (act === 'template') { $('#txt').value = C.TEMPLATES[mode]; load(C.TEMPLATES[mode]); $('#txt').focus(); }
     else if (act === 'dltemplate') download(`${name}-template.csv`, 'text/csv', C.TEMPLATES[mode]);
     else if (act === 'copycmt') await copyText(view.commentary, b);

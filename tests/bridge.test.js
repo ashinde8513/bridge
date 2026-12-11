@@ -637,9 +637,10 @@ test('standing notices come first, and the message box folds the rest away witho
   const rd = C.read('flux', 'account,budget,actual\n' + Array.from({length: 7}, (_, i) => `Total ${i},1,2\n`).join('') + 'Product sales,100,120\n');
   assert.equal(rd.warnings.length, 8);
   assert.match(rd.warnings[0].msg, /^No type was given for 1 line/);
-  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()(), box = {};
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()(), box = {live: '', writes: 0, setAttribute(k, v) { this.live = v; }};
+  Object.defineProperty(box, 'innerHTML', {get() { return this.h; }, set(v) { this.h = v; this.writes++; }});
   const src = html.slice(html.indexOf('function paintMsgs('), html.indexOf('function render('));
-  const paint = new vm.Script(`(function ($, esc) {${src}\nreturn paintMsgs;})`, {filename: 'index.html#paintMsgs'}).runInThisContext()(() => box, esc);
+  const paint = new vm.Script(`(function ($, esc) {let lastMsgs = '';${src}\nreturn paintMsgs;})`, {filename: 'index.html#paintMsgs'}).runInThisContext()(() => box, esc);
   paint({m: {}, rd});
   const [shown, folded] = box.innerHTML.split('<details>');   // six notes show; the rest sit in a fold the reader can open, so none is lost
   assert.ok(shown.includes('No type was given') && shown.includes('Total 4') && !shown.includes('Total 5'), 'six notes are listed');
@@ -647,6 +648,12 @@ test('standing notices come first, and the message box folds the rest away witho
   rd.warnings.pop();
   paint({m: {}, rd});
   assert.ok(box.innerHTML.includes('And 1 more note.'));
+  // The same text again is not rewritten (a screen reader would repeat it), and an error panel that speaks for itself mutes the box.
+  const w = box.writes; paint({m: {}, rd});
+  assert.equal(box.writes, w);
+  assert.equal(box.live, 'polite');
+  paint({m: {}, rd}, true);
+  assert.equal(box.live, 'off');
 });
 
 test('account flux leaves out a computed line whatever its type, and keeps a typed account that only starts like one', () => {
