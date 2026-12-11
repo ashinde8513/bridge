@@ -566,7 +566,8 @@ function read(mode, text, leave) { // leave: leave out the one row that equals t
     // steps tie by chance (100 = 60 + 40); it is kept without a note, and an end row shows any double count as Unexplained.
     if (leave && j === top) { out.left = true; out.warnings.push({row: r.line, msg: `“${name}” equals ${what(j, fits(j, -1, n, B))}, so it was left out, as you chose. Put it back under the chart.`}); continue; }
     const as = mode === 'walk' ? 'a step' : 'a driver';
-    if (x.tie && (mode !== 'walk' || (x.strong || x.weak))) note('kept', r.line, () => `“${name}” equals ${what(j, x.tie)} and is counted as ${as}.${off(j, x.tie)} If it is a total, remove it.`);
+    const tw = j === top && x.tie && off(j, x.tie) ? fits(j, -1, n, B) : x.tie; // the offered row is named by the sum the line beside the result states
+    if (x.tie && (mode !== 'walk' || (x.strong || x.weak))) note('kept', r.line, () => `“${name}” equals ${what(j, tw)} and is counted as ${as}.${off(j, tw)} If it is a total, remove it.`);
     else if (x.strong && x.c.some(v => v != null)) note('word', r.line, () => `“${name}” holds the word ${/tot/i.test(name) ? 'total' : 'sum'} and is counted as ${as}. If it is a total, remove it.`);
     if (mode === 'pvm' || mode === 'ru') {
       const [qk, pk, ak] = mode === 'pvm' ? ['units', 'price', 'revenue'] : ['qty', 'rate', 'amount'];

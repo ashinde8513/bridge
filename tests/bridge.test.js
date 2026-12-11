@@ -1028,7 +1028,7 @@ test('the page line names the offered row and its button, before and after it is
   assert.match(left, /<button class="link" type="button" data-act="putback">Put row 5 back<\/button>/);
   assert.ok(html.includes('${leaveLine(v.rd)}') && html.includes("else if (act === 'leave' || act === 'putback') leaveOut(act);"), 'drawn beside the result and wired to the buttons');
   assert.ok(html.includes('rd = C.read(mode, m.text, S.leave)'), 'the bridge, its exports and the commentary are built from the same read');
-  assert.match(html, /@media print\{[^\n]*\.check \.link\{?[^\n]*display:none/);
+  assert.match(html, /@media print\{[^\n]*\.check \.link\{display:none/);
 });
 
 test('the page leaves the row out and puts it back in one action, moves focus to the undo button, and says so once', () => {
@@ -1149,4 +1149,11 @@ test('the built-in samples and templates read as before: every row, no note', ()
     const rd = C.read(m, text);
     assert.deepEqual([rd.errors, rd.warnings, rd.rows.length], [[], [], n], m);
   }
+});
+
+test('the offered row is named by the sum the line beside the result states', () => {
+  // The row equals all five others exactly and, within the allowance, a shorter run: one "equals" claim, not two.
+  const rd = C.read('flux', 'account,type,base,actual\nScrap 1,expense,8000,8000\nPump 2,expense,3000,3000\nAll-in rate,expense,-10000,-10000\nConsulting 4,expense,3000,5000\nSpares 5,expense,-6000,-6000\nTravel 6,expense,8000,10000\n');
+  assert.equal(rd.total, 5);
+  assert.equal(rd.warnings.find(w => w.row === 5).msg, kept('Consulting 4', 'the sum of the other 5 rows'));
 });
