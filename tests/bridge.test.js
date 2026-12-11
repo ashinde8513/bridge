@@ -1034,11 +1034,49 @@ test('the page line names the offered row and its button, before and after it is
 test('the page leaves the row out and puts it back in one action, moves focus to the undo button, and says so once', () => {
   const S = {leave: false}, view = {rd: {total: 5}}, log = [];
   const $ = sel => sel === '#out h1' ? {textContent: `Headline ${S.leave ? 'rebuilt' : 'doubled'}`} : {focus: () => log.push(`focus ${sel}`)};
-  const leaveOut = pageCode('function leaveOut(', 'function render() {', 'S, view, $, render, say', 'leaveOut')(S, view, $, () => log.push(`render ${S.leave}`), t => log.push(`say ${t}`));
+  // render(true): the message box stays quiet, so each action is heard once, in the same pattern both ways.
+  const leaveOut = pageCode('function leaveOut(', 'const tabbable = ', 'S, view, $, render, say', 'leaveOut')(S, view, $, q => log.push(`render ${S.leave} quiet ${q}`), t => log.push(`say ${t}`));
   leaveOut('leave');
-  assert.deepEqual(log.splice(0), ['render true', 'focus [data-act="putback"]', 'say Row 5 is left out. Headline rebuilt']);
+  assert.deepEqual(log.splice(0), ['render true quiet true', 'focus [data-act="putback"]', 'say Row 5 is left out. Headline rebuilt']);
   leaveOut('putback');
-  assert.deepEqual(log.splice(0), ['render false', 'focus [data-act="leave"]', 'say Row 5 is counted again. Headline doubled']);
+  assert.deepEqual(log.splice(0), ['render false quiet true', 'focus [data-act="leave"]', 'say Row 5 is counted again. Headline doubled']);
+  assert.ok(html.includes('paintMsgs(v, v.rd.errors.length > 0 || quiet);'), 'a quiet render mutes the message box');
+});
+
+test('tables are named by their heading, each body row has a row header, and each expander names the rows it opens', () => {
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()();
+  const {driversGrid, gridHTML, gridRows} = pageCode('const mark = ', 'function detailGrid(', 'esc', '{driversGrid, gridHTML, gridRows}')(esc);
+  const res = C.pvm(rows('pvm', C.SAMPLES.pvm), {}), B = C.bridge(res, {}), F = C.formatter('auto', 'auto', [B.start, B.end]);
+  const g = driversGrid({B, F, res, ctx: {}}), h = gridHTML(g, 'hDrv'), body = h.split('<tbody>')[1];
+  assert.ok(h.startsWith('<table aria-labelledby="hDrv"><thead><tr><th scope="col">Driver</th>'));
+  const trs = body.split('<tr').slice(1);
+  assert.equal(trs.length, g.rows.length);
+  trs.forEach((tr, i) => assert.ok(g.rows[i].ui ? !tr.includes('<th') : tr.includes('><th scope="row">') && (tr.match(/<th /g) || []).length === 1, `row ${i}`));
+  const ctl = [...h.matchAll(/aria-controls="([^"]+)"/g)].map(m => m[1].split(' '));
+  assert.equal(ctl.length, g.rows.filter(r => r.kids).length);
+  assert.ok(ctl.length > 0);
+  for (const ids of ctl) for (const id of ids) assert.ok(h.includes(` id="${id}" data-p=`), id);
+  assert.deepEqual(ctl.flat().length, g.rows.filter(r => r.cls === 'kid' && !r.ui).length, 'every drill-down row is named once');
+  assert.equal(gridRows(g)[0][0], 'Driver'); // exports read the grid, not the markup
+  assert.ok(html.includes('<h2 id="hDrv">Drivers</h2>') && html.includes("gridHTML(dg, 'hDrv')") && html.includes('<h2 id="hDet">${esc(det.title)}</h2>') && html.includes("gridHTML(det, 'hDet')"));
+});
+
+test('a table scroller is a Tab stop only while it overflows, and the floating main button comes just before the data box', () => {
+  const box = (sw, cw) => ({scrollWidth: sw, clientWidth: cw, tabIndex: -1, removeAttribute(k) { if (k === 'tabindex') this.tabIndex = -1; }});
+  const a = box(560, 560), b = box(1047, 338);
+  const tabbable = pageCode('const tabbable = ', 'function render(', '$$', 'tabbable')(() => [a, b]);
+  tabbable();
+  assert.deepEqual([a.tabIndex, b.tabIndex], [-1, 0]);
+  a.scrollWidth = 600; b.clientWidth = 1200; tabbable();
+  assert.deepEqual([a.tabIndex, b.tabIndex], [0, -1]);
+  assert.ok(html.includes("$$('.scroll, .scroll table').forEach(e => ro.observe(e));") && !/class="scroll" tabindex/.test(html), 'checked on render and on every resize');
+  const log = [], el = name => ({before: x => log.push(`${x.n} before ${name}`), append: x => log.push(`${x.n} into ${name}`), n: name});
+  const q = {matches: true}, $ = sel => ({'#data': el('data'), '.acts': el('header'), '#go': {n: 'go'}})[sel];
+  const dock = pageCode('const float = ', 'dock(); float', 'matchMedia, $', 'dock')(() => q, $);
+  dock(); q.matches = false; dock();
+  assert.deepEqual(log, ['go before data', 'go into header']);
+  assert.match(html, /@media\(max-width:600px\) and \(min-height:480px\)\{#go\{position:fixed/);
+  assert.match(html, /@media print\{\.acts,#go,/);
 });
 
 test('the choice resets on new data box content and on a new bridge type, by tab or by address', () => {

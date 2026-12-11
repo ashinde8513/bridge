@@ -94,14 +94,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle}
 th:first-child,td:first-child,th.l,td.l{text-align:left}
-td:first-child{white-space:normal;min-width:10em}
-th{font-weight:700;color:var(--slate);font-size:13px}
+td:first-child,tbody th{white-space:normal;min-width:10em}
+thead th{font-weight:700;color:var(--slate);font-size:13px}
+tbody th{font-weight:inherit}
 .scroll{overflow-x:auto}
 .scroll th:first-child,.scroll td:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
-tr.tot td{font-weight:800}
-tr.kid td{color:var(--slate);font-size:13px}
-tr.kid td:first-child{padding-left:28px}
-td:has(.exp),td:has(.link){padding-block:0}
+tr.tot td,tr.tot th{font-weight:800}
+tr.kid td,tr.kid th{color:var(--slate);font-size:13px}
+tr.kid td:first-child,tr.kid th{padding-left:28px}
+th:has(.exp),td:has(.link){padding-block:0}
 td:has(.why){padding-block:4px}
 .exp{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;font-weight:700;min-height:44px;min-width:44px}
 .exp:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -142,9 +143,9 @@ textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SF
 @media(max-width:600px){#setd>summary{display:flex}.set-band{padding-block:8px}.acts{margin-left:0;width:100%}.acts .btn{flex:1;justify-content:center}table{font-size:13px}th,td{padding:6px}textarea{font-size:16px}.kpi b{font-size:21px}.walkf{grid-template-columns:minmax(0,1fr)}.pair input{width:7em}.pair input.n{width:5.5em}.tabs button{flex:1 1 40%}.cmt{font-size:16px}}
 @media(max-width:360px){.kpi b{font-size:17px}.scroll th:first-child,.scroll td:first-child{min-width:88px;max-width:88px;white-space:normal;overflow-wrap:anywhere}}
 /* On a phone the main button floats in thumb reach; a very short window keeps it in the header. */
-@media(max-width:600px) and (min-height:480px){.acts .btn.primary{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}.atdata .acts .btn.primary{display:none}}
+@media(max-width:600px) and (min-height:480px){#go{position:fixed;left:16px;right:16px;justify-content:center;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}.atdata #go{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
-@media print{.acts,.tabs,.set-band,#data,.tools,.tip,.exp::before,.check .link{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child{min-width:7em}.exp,.link{min-height:0}}
+@media print{.acts,#go,.tabs,.set-band,#data,.tools,.tip,.exp::before,.check .link{display:none!important}.band{padding:10px 0}.hero{gap:12px}.slab{padding:16px 20px;gap:10px}.slab h1{font-size:26px}.kpi{padding:6px 10px}.kpi b{font-size:20px}h2,h3{break-after:avoid}.slab,.kpi,.tone{-webkit-print-color-adjust:exact;print-color-adjust:exact}.scroll{overflow:visible}.pane,.slab{break-inside:avoid}td input.why{border:0;background:none;padding:0;min-height:0}td input.why::placeholder{color:transparent}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}table{font-size:10.5px}th,td{padding:4px 5px}th{white-space:normal}td:first-child,tbody th{min-width:7em}.exp,.link{min-height:0}}
 </style>
 </head>
 <body>
@@ -152,7 +153,7 @@ textarea{display:block;width:100%;min-height:230px;font:13px/1.5 ui-monospace,SF
   <div class="mark"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="3" y="15" width="7" height="13" rx="1.5" fill="var(--ink)"/><rect x="12.5" y="8" width="7" height="7" rx="1.5" fill="var(--violet)"/><rect x="22" y="4" width="7" height="24" rx="1.5" fill="var(--ink)"/></svg>Bridge <small>Variance bridges and commentary from two columns of numbers</small></div>
   <div class="acts">
     <span class="priv"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Runs in this tab. Nothing is uploaded.</span>
-    <button class="btn primary" type="button" data-act="go">Use your data</button>
+    <button class="btn primary" type="button" data-act="go" id="go">Use your data</button>
   </div>
 </div><div class="wrap"><div class="tabs" role="tablist" aria-label="Bridge type" id="tabs"></div></div></header>
 
@@ -1174,17 +1175,17 @@ const qty = v => nf(v % 1 ? 1 : 0)(v);
 const rate = v => v && Math.abs(v) < 1 ? v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4}).replace('-', '−') : nf(2)(v);
 const raw6 = v => v == null ? '' : String(+v.toFixed(6));
 // A grid is plain data: columns {h, f, left, html, tsv} and rows {c: raw cells, d: display overrides, cls, attr}.
-function gridHTML(g) {
+function gridHTML(g, by) { // by: the id of the heading that names the table
   const cell = (c, v, r, i) => c.html ? c.html(v, r) : esc(r.d && r.d[i] != null ? r.d[i] : v == null || v === '' ? (c.f ? '–' : '') : c.f ? c.f(v) : v);
-  return `<table><thead><tr>${g.cols.map((c, i) => `<th scope="col"${i && c.left ? ' class="l"' : ''}>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${
-    g.rows.map(r => `<tr${r.cls ? ` class="${r.cls}"` : ''}${r.attr || ''}>${g.cols.map((c, i) => `<td${i && c.left ? ' class="l"' : ''}>${r.ui && i ? '' : cell(c, r.c[i], r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return `<table aria-labelledby="${by}"><thead><tr>${g.cols.map((c, i) => `<th scope="col"${i && c.left ? ' class="l"' : ''}>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${
+    g.rows.map(r => `<tr${r.cls ? ` class="${r.cls}"` : ''}${r.attr || ''}>${g.cols.map((c, i) => { const t = i || r.ui ? 'td' : 'th'; return `<${t}${t === 'th' ? ' scope="row"' : ''}${i && c.left ? ' class="l"' : ''}>${r.ui && i ? '' : cell(c, r.c[i], r, i)}</${t}>`; }).join('')}</tr>`).join('')}</tbody></table>`;
 }
 // The same grid as raw values for Excel: numbers stay numbers, readings become words. Drill-down rows stay out, so a column sums once.
 const gridRows = g => [g.cols.map(c => c.h), ...g.rows.filter(r => !r.ui && r.cls !== 'kid').map(r => g.cols.map((c, i) => c.tsv ? c.tsv(r.c[i], r) : r.c[i] == null ? '' : r.c[i]))];
 
 function driversGrid(v) {
   const {B, F, res} = v, evm = !!v.ctx.evm, k = evm ? -1 : 1, isWalk = B.kind === 'walk';
-  const share = x => F.pct(x), name = (val, r) => r.kids ? `<button class="exp" type="button" aria-expanded="false" data-x="${r.id}">${esc(val)}</button>` : esc(val);
+  const share = x => F.pct(x), name = (val, r) => r.kids ? `<button class="exp" type="button" aria-expanded="false" aria-controls="${Array.from({length: r.kids}, (_, j) => `k${r.id}-${j}`).join(' ')}" data-x="${r.id}">${esc(val)}</button>` : esc(val);
   const cols = [{h: 'Driver', html: name}];
   if (isWalk) cols.push({h: 'Category', left: 1});
   cols.push({h: evm ? 'Cost variance' : res.basis === 'result' ? 'Effect on result' : 'Amount', f: F.signed}, {h: 'Share of change %', f: share, tsv: x => x == null ? '' : x * 100});
@@ -1198,8 +1199,8 @@ function driversGrid(v) {
     if (s.kind === 'subtotal') return rows.push(total(s.label, s.amount));
     run += s.amount;
     const items = s.items && s.items.length ? s.items : null;
-    rows.push({id: i, kids: !!items, un: s.unexplained, c: [s.label, ...(isWalk ? [s.category || ''] : []), k * s.amount, B.change ? s.amount / B.change : null, ...(isWalk ? [run] : []), s.fav]});
-    (items || []).forEach((it, j) => rows.push({cls: 'kid', plain: 1, attr: ` data-p="${i}"${j >= 8 ? ' data-more' : ''} hidden`, c: [it.label, ...pad, k * it.amount, B.change ? it.amount / B.change : null, ...(isWalk ? [null] : []), null]}));
+    rows.push({id: i, kids: items ? items.length : 0, un: s.unexplained, c: [s.label, ...(isWalk ? [s.category || ''] : []), k * s.amount, B.change ? s.amount / B.change : null, ...(isWalk ? [run] : []), s.fav]});
+    (items || []).forEach((it, j) => rows.push({cls: 'kid', plain: 1, attr: ` id="k${i}-${j}" data-p="${i}"${j >= 8 ? ' data-more' : ''} hidden`, c: [it.label, ...pad, k * it.amount, B.change ? it.amount / B.change : null, ...(isWalk ? [null] : []), null]}));
     if (items && items.length > 8) rows.push({cls: 'kid', plain: 1, ui: 1, attr: ` data-p="${i}" data-all hidden`, c: [null], d: [''], more: items.length});
   });
   if (evm) rows.push({cls: 'tot', c: ['Cost variance', -B.change, null, B.change ? B.change < 0 : null]}); // earned value less actual cost
@@ -1272,7 +1273,7 @@ function paintCommentary() {
   v.commentary = paras.join('\n');
 }
 let lastMsgs = '', built = false;
-function paintMsgs(v, alerted) { // alerted: the error panel in #out speaks, so #msgs stays quiet
+function paintMsgs(v, alerted) { // alerted: the error panel in #out, or the caller, speaks, so #msgs stays quiet
   const rd = v.rd, where = e => e.row ? `Row ${e.row}${e.col ? `, column ${e.col}` : ''}. ` : '';
   let h = '';
   if (rd.errors.length) h += `<div class="msg bad"><b>This data could not be read.</b><ul>${rd.errors.slice(0, 6).map(e => `<li>${esc(where(e) + e.msg)} ${esc(e.fix || '')}</li>`).join('')}</ul>${rd.errors.length > 6 ? `<span>And ${rd.errors.length - 6} more.</span>` : ''}</div>`;
@@ -1286,14 +1287,15 @@ function paintMsgs(v, alerted) { // alerted: the error panel in #out speaks, so 
 const leaveLine = rd => rd.total ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>Row ${rd.total} equals the sum of all the other counted rows${rd.left ? ', so it is left out, as you chose. The bridge is rebuilt without it.' : '.'} <button class="link" type="button" data-act="${rd.left ? 'putback' : 'leave'}">${rd.left ? `Put row ${rd.total} back` : `Leave out row ${rd.total}`}</button></span></div>` : '';
 function leaveOut(act) { // one action rebuilds the bridge; focus moves to the button that undoes it, and one announcement says what changed
   const row = view.rd.total;
-  S.leave = act === 'leave'; render();
+  S.leave = act === 'leave'; render(true);
   const u = $(`[data-act="${S.leave ? 'putback' : 'leave'}"]`); if (u) u.focus();
   say(`Row ${row} is ${S.leave ? 'left out' : 'counted again'}. ${$('#out h1').textContent}`); // replaces the headline render queued, so it is read once
 }
-function render() {
+const tabbable = () => $$('.scroll').forEach(s => { if (s.scrollWidth > s.clientWidth) s.tabIndex = 0; else s.removeAttribute('tabindex'); }); // a Tab stop only while there is something to scroll
+function render(quiet) { // quiet: the caller announces the change itself, so the message box does not speak as well
   const v = view = compute();
   if (ro) ro.disconnect();
-  paintMsgs(v, v.rd.errors.length > 0);
+  paintMsgs(v, v.rd.errors.length > 0 || quiet);
   if (v.mode === 'pvm') { $('#mMar').disabled = !v.can; $('#marWhy').hidden = !!v.can; if (!v.can && v.rd.rows.length) $('#mRev').checked = true; }
   if (v.rd.errors.length) {
     const e = v.rd.errors;
@@ -1321,9 +1323,9 @@ function render() {
   </div></section>
   <section class="band tight"><div class="wrap two">
     <div><h2>Commentary</h2><div class="cmt" id="cmt"></div><div class="tools"><button class="btn" type="button" data-act="copycmt">Copy commentary</button></div></div>
-    <div><h2>Drivers</h2><div class="scroll" tabindex="0" role="region" aria-label="Drivers, scrollable">${gridHTML(dg)}</div><p class="sub">A share above 100% or below zero means other steps offset it.</p><div class="tools"><button class="btn" type="button" data-act="copydrv">Copy table for Excel</button><button class="btn" type="button" data-act="csvdrv" data-dl>Download CSV</button></div></div>
+    <div><h2 id="hDrv">Drivers</h2><div class="scroll" role="region" aria-label="Drivers, scrollable">${gridHTML(dg, 'hDrv')}</div><p class="sub">A share above 100% or below zero means other steps offset it.</p><div class="tools"><button class="btn" type="button" data-act="copydrv">Copy table for Excel</button><button class="btn" type="button" data-act="csvdrv" data-dl>Download CSV</button></div></div>
   </div></section>
-  ${det ? `<section class="band tight"><div class="wrap"><h2>${esc(det.title)}</h2><div class="scroll" tabindex="0" role="region" aria-label="${esc(det.title)}, scrollable">${gridHTML(det)}</div>${det.note ? `<p class="sub">${esc(det.note)}</p>` : ''}<div class="tools"><button class="btn" type="button" data-act="copydet">Copy table for Excel</button><button class="btn" type="button" data-act="csvdet" data-dl>Download CSV</button></div></div></section>` : ''}`;
+  ${det ? `<section class="band tight"><div class="wrap"><h2 id="hDet">${esc(det.title)}</h2><div class="scroll" role="region" aria-label="${esc(det.title)}, scrollable">${gridHTML(det, 'hDet')}</div>${det.note ? `<p class="sub">${esc(det.note)}</p>` : ''}<div class="tools"><button class="btn" type="button" data-act="copydet">Copy table for Excel</button><button class="btn" type="button" data-act="csvdet" data-dl>Download CSV</button></div></div></section>` : ''}`;
   $$('[data-dl]').forEach(b => { b.hidden = framed; });
   $$('[data-nodl]').forEach(b => { b.hidden = !framed; });
   paintCommentary();
@@ -1342,7 +1344,9 @@ function render() {
   if (built) say($('#out h1').textContent); built = true; // each rebuilt result is read out once; the first paint stays silent
   draw.n = 0; // a new analysis gets its own 15 seconds of width retries
   draw();
-  ro = new ResizeObserver(() => draw()); ro.observe($('#fighead')); // the heading is as wide as the chart and its height does not depend on it
+  tabbable();
+  ro = new ResizeObserver(es => { if (es.some(e => e.target.id === 'fighead')) draw(); tabbable(); }); // the heading is as wide as the chart and its height does not depend on it
+  ro.observe($('#fighead')); $$('.scroll, .scroll table').forEach(e => ro.observe(e)); // a resize or an opened row can start or stop an overflow
 }
 
 // ---------- controls ----------
@@ -1478,6 +1482,9 @@ S.mode = ORDER.find(k => MODES[k].id === location.hash.slice(1)) || 'pvm';
 // On a phone the settings start folded so the answer is on the first screen; on a wide screen they are always open.
 const narrow = matchMedia('(max-width:600px)'), fold = () => { $('#setd').open = !narrow.matches; };
 fold(); narrow.addEventListener('change', fold);
+// Floating at the bottom, the main button comes in the Tab order just before the data box it leads to; otherwise it sits in the header.
+const float = matchMedia('(max-width:600px) and (min-height:480px)'), dock = () => { if (float.matches) $('#data').before($('#go')); else $('.acts').append($('#go')); };
+dock(); float.addEventListener('change', dock);
 window.addEventListener('beforeprint', () => draw(900)); // drawn for a 900px figure and scaled to the page, so ten bars stay upright and the headline and chart share page one
 window.addEventListener('afterprint', () => draw());
 // On a phone the main button floats in thumb reach and steps aside once the data box is on screen.
