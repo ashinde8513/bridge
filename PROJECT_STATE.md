@@ -6,7 +6,7 @@ Last updated: 2026-12-11
 - Bridge is one self-contained page, `index.html`, with no build step, no dependency and no network request. It turns two columns of numbers into a waterfall chart, a driver table and commentary.
 - It has four bridge types: Price · Volume · Mix (revenue or gross margin), Rate · Usage (with the earned value cost-variance convention), Account flux (materiality thresholds and typed explanations) and Walk (with an Unexplained step when the entered end does not tie).
 - Each type gives a headline slab with six tiles, an SVG waterfall, a driver table with drill-down, commentary built only from the numbers and the typed explanations, and a check line showing the residual. Exports are PNG at 2x, SVG, copy image, CSV, tab-separated copy and print.
-- `tests/bridge.test.js` holds 83 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
+- `tests/bridge.test.js` holds 84 tests, and `.github/workflows/test.yml` runs them on every push and pull request.
 - Sum rows (2026-12-09): a row that is the sum of other rows is recognised by its figures. A row named Total, Subtotal, Grand total, Company total, Program total or Sum that ties is left out with a note. Any other row that ties is kept and named, and one line under the check line says so.
 - Every sample is invented: Northwind Components, Tamarack Instruments and the Dunlin-2 program.
 - Bridge is public. The source is at https://github.com/ashinde8513/bridge, and GitHub Pages serves `main` at https://ashinde8513.github.io/bridge/. The portfolio site resonance-ventures.com lists it with a card.
@@ -60,20 +60,21 @@ Last updated: 2026-12-11
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. Ask the owner to approve pushing branch `fix/a11y` (commits 6c92561, 3839730, 56e277c, d876954 and this round's fixes) and opening a pull request against `main`.
+1. Ask the owner to approve pushing branch `fix/a11y` (commits 6c92561, 3839730, 56e277c, d876954, 5ab139b and one commit that adds a test) and opening a pull request against `main`.
 2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
 3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
 4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
+5. Add browser checks for two behaviours no Node test can reach: a table scroller becomes a Tab stop when a resize makes it overflow, and the floating main button hides while the data box is on screen. A reviewer confirmed both by hand in Chromium.
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
 ### 2026-12-11 — Claude — Leave-out control and accessibility fixes (branch fix/a11y)
-- Four commits on `fix/a11y` from `main` 8458f8b, plus a last round not yet committed: 6c92561 adds the leave-out control, 3839730 makes the table scrollers keyboard reachable and announces results, 56e277c offers the control only on an exact tie, and d876954 makes the offered row's note name the same sum as the line and tightens the print test.
+- Six commits on `fix/a11y` from `main` 8458f8b (the fifth, 5ab139b, is the last accessibility round and the sixth adds one test): 6c92561 adds the leave-out control, 3839730 makes the table scrollers keyboard reachable and announces results, 56e277c offers the control only on an exact tie, and d876954 makes the offered row's note name the same sum as the line and tightens the print test.
 - The control offers to leave out the one row that equals all the other counted rows, and only on an exact tie at the file's rounding. Wrong offers on 3-row account flux files at $1K to $10K: 5.57% before, 0.97% after, none inexact. A second button puts the row back, and the choice resets on new data or a new bridge type.
 - The line under the check line names at most 8 rows plus "and N more".
 - Table scrollers are reachable by keyboard, results are announced, and field borders pass 3:1 contrast. The last round names each table by its heading, gives every body row a row header, gives expanders `aria-controls`, makes a scroller a Tab stop only while it overflows, puts the floating main button after the results in the Tab order, and makes Leave out and Put back each speak one message.
-- Reviews: one review of the control, one narrow re-check (verdict: ship), one accessibility audit and one re-measure (8 of 13 findings closed, then the last round).
-- 83 tests. Browser checks in the Chromium and WebKit engines.
+- Reviews: one review of the control, one narrow re-check (verdict: ship), one accessibility audit and one re-measure (8 of 13 findings closed, then the last round). A final check of the whole branch at 5ab139b said ship, with 0 High and 0 Medium: no figure, export or printed text differs from d876954 in 24 page states.
+- 84 tests. Browser checks in the Chromium and WebKit engines.
 - Not verified: Firefox, real Safari, a real screen reader, a real printed PDF and the real clipboard.
 
 ### 2026-12-09 — Claude — Sum rows recognised by their figures

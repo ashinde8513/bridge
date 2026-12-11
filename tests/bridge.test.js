@@ -1195,3 +1195,14 @@ test('the offered row is named by the sum the line beside the result states', ()
   assert.equal(rd.total, 5);
   assert.equal(rd.warnings.find(w => w.row === 5).msg, kept('Consulting 4', 'the sum of the other 5 rows'));
 });
+
+test('the "Show all" row of a long drill-down stays an ordinary cell', () => {
+  const esc = new vm.Script(`(function () {${html.match(/^const esc = .*$/m)[0]}\nreturn esc;})`).runInThisContext()();
+  const {driversGrid, gridHTML} = pageCode('const mark = ', 'function detailGrid(', 'esc', '{driversGrid, gridHTML}')(esc);
+  const [head, first] = C.SAMPLES.pvm.split('\n'), text = [head, ...Array.from({length: 12}, (_, i) => first.replace(/^[^,]*/, `Item ${i + 1}`))].join('\n');
+  const res = C.pvm(rows('pvm', text), {}), B = C.bridge(res, {}), F = C.formatter('auto', 'auto', [B.start, B.end]);
+  const g = driversGrid({B, F, res, ctx: {}}), trs = gridHTML(g, 'hDrv').split('<tbody>')[1].split('<tr').slice(1);
+  const ui = g.rows.flatMap((r, i) => r.ui ? [i] : []);
+  assert.ok(ui.length > 0, 'twelve items give a Show all row');
+  for (const i of ui) assert.ok(!trs[i].includes('<th') && trs[i].includes('data-all'), `row ${i}`); // a control, not a row of data
+});
