@@ -539,9 +539,10 @@ function read(mode, text, leave) { // leave: leave out the one row that equals t
     w.k = w.F.C[w.b] - w.F.C[w.a + 1];
     return TOTAL_ROW.test(x.name) && w.k && x.c.some(v => v != null) ? ` It is ${fig(j, i => x.c[i])}; ${what(j, w)} is ${fig(j, i => sumOf(j, w, i))}.` : '';
   };
-  // The page offers to leave out a counted row only when it is the one row that equals the sum of all the other counted rows. A real line ties
-  // a few rows by chance in coarse files; in generated files it never tied all of them, so this offer cannot take a real line out unasked.
-  const whole = all.flatMap((x, j) => x.tie && !x.out && (mode !== 'walk' || x.strong || x.weak) && fits(j, -1, n, B) ? [j] : []), top = whole.length === 1 ? whole[0] : -1;
+  // The page offers to leave out a counted row only when it is the one row that equals the sum of all the other counted rows, within half a
+  // rounding unit per figure: "equals" holds at the file's own rounding, so a real line that is only near the rest is never offered.
+  const equal = (j, w) => w && keys.every((k, i) => all[j].c[i] == null || Math.abs(all[j].c[i] - sumOf(j, w, i)) <= U[i] / 2);
+  const whole = all.flatMap((x, j) => x.tie && !x.out && equal(j, fits(j, -1, n, B)) ? [j] : []), top = whole.length === 1 ? whole[0] : -1;
   if (top >= 0) out.total = all[top].line;
   const said = {out: [], kept: [], word: []}, note = (kind, row, msg) => { if (said[kind].push(row) <= NOTES) out.warnings.push({row, msg: msg()}); };
   for (const [j, r] of t.rows.slice(1).entries()) {
@@ -563,7 +564,7 @@ function read(mode, text, leave) { // leave: leave out the one row that equals t
     if (x.out) { out.warnings.push({row: r.line, msg: `“${name}” looks like a total, so it was left out.${gap(j)} Rename it if it is a driver.`}); continue; }
     // The page does not guess: a tie it does not act on stays a driver and is named. A walk step with an ordinary name has one figure, so round
     // steps tie by chance (100 = 60 + 40); it is kept without a note, and an end row shows any double count as Unexplained.
-    if (leave && j === top) { const w = fits(j, -1, n, B); out.left = true; out.warnings.push({row: r.line, msg: `“${name}” equals ${what(j, w)}, so it was left out, as you chose.${off(j, w)} Put it back under the chart.`}); continue; }
+    if (leave && j === top) { out.left = true; out.warnings.push({row: r.line, msg: `“${name}” equals ${what(j, fits(j, -1, n, B))}, so it was left out, as you chose. Put it back under the chart.`}); continue; }
     const as = mode === 'walk' ? 'a step' : 'a driver';
     if (x.tie && (mode !== 'walk' || (x.strong || x.weak))) note('kept', r.line, () => `“${name}” equals ${what(j, x.tie)} and is counted as ${as}.${off(j, x.tie)} If it is a total, remove it.`);
     else if (x.strong && x.c.some(v => v != null)) note('word', r.line, () => `“${name}” holds the word ${/tot/i.test(name) ? 'total' : 'sum'} and is counted as ${as}. If it is a total, remove it.`);
@@ -599,7 +600,7 @@ function read(mode, text, leave) { // leave: leave out the one row that equals t
   }
   const lot = mode === 'walk' ? 'steps' : 'drivers', more = {out: `equal the sum of other rows, so they were left out as totals`, kept: `equal the sum of other rows and are counted as ${lot}`, word: `hold the word total and are counted as ${lot}`};
   // The notes sit under the data box, far below the chart, so the page also says beside the result that such rows are counted.
-  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus.slice(0, 8), sus.length > 8 && `${sus.length - 8} more`);
+  const sus = [...said.kept, ...said.word].sort((a, b) => a - b), one = sus.length === 1, rs = sus.length && rowsIn(sus.slice(0, 8), sus.length > 8 && `${(sus.length - 8).toLocaleString('en-US')} more`);
   if (rs) out.counted = `${rs[0].toUpperCase()}${rs.slice(1)} ${one ? 'is' : 'are'} counted as ${one ? (mode === 'walk' ? 'a step' : 'a driver') : lot}, though ${one ? 'it' : 'each'} may be a total. If ${one ? 'it' : 'one'} is, remove it. The notes under the data box say why.`;
   for (const k in said) if (said[k].length > NOTES) out.warnings.push({msg: `${said[k].length - NOTES} more rows ${more[k]}: ${rowsIn(said[k].slice(NOTES))}.${k === 'out' ? '' : ' If they are totals, remove them.'}`});
   if (inferred.length) out.warnings.unshift({msg: `No type was given for ${inferred.length} line${inferred.length > 1 ? 's' : ''}, so revenue or expense was read from the account name: ${inferred.slice(0, 8).join(', ')}${inferred.length > 8 ? ` and ${inferred.length - 8} more` : ''}. Add a type column to set it yourself.`});
@@ -1280,6 +1281,14 @@ function paintMsgs(v, alerted) { // alerted: the error panel in #out speaks, so 
   $('#msgs').setAttribute('aria-live', alerted ? 'off' : 'polite');
   if (h !== lastMsgs) $('#msgs').innerHTML = lastMsgs = h; // same text again is not news
 }
+// The one row that equals the sum of all the others: a line beside the result says so, with the button that leaves it out or puts it back.
+const leaveLine = rd => rd.total ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>Row ${rd.total} equals the sum of all the other counted rows${rd.left ? ', so it is left out, as you chose. The bridge is rebuilt without it.' : '.'} <button class="link" type="button" data-act="${rd.left ? 'putback' : 'leave'}">${rd.left ? `Put row ${rd.total} back` : `Leave out row ${rd.total}`}</button></span></div>` : '';
+function leaveOut(act) { // one action rebuilds the bridge; focus moves to the button that undoes it, and one announcement says what changed
+  const row = view.rd.total;
+  S.leave = act === 'leave'; render();
+  const u = $(`[data-act="${S.leave ? 'putback' : 'leave'}"]`); if (u) u.focus();
+  say(`Row ${row} is ${S.leave ? 'left out' : 'counted again'}. ${$('#out h1').textContent}`); // replaces the headline render queued, so it is read once
+}
 function render() {
   const v = view = compute();
   if (ro) ro.disconnect();
@@ -1305,7 +1314,7 @@ function render() {
       <div id="fighead"><h3 aria-level="2">${esc(v.title)}</h3><p class="sub">${esc(v.sub)}${v.ctx.evm ? ' Bars show actual cost building up from earned value; cost variance is the same amount with the opposite sign.' : ''}${v.res.basis === 'result' ? " Steps show each line's effect on the operating result, so a rise in an expense is a negative step." : ''}</p></div>
       <div class="fig" id="fig"><svg class="wf" role="group" aria-label="${esc(`Waterfall chart. ${v.title}. The Drivers table below lists every step.`)}"></svg><div class="tip" id="tip" hidden></div></div>
       <p class="sub" id="cutnote" hidden>The scale is cut to show the steps, so the first and last bars are not drawn to scale.</p>
-      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}${v.rd.total ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>Row ${v.rd.total} equals the sum of all the other rows${v.rd.left ? ', so it is left out, as you chose. The bridge is rebuilt without it.' : '.'} <button class="link" type="button" data-act="${v.rd.left ? 'putback' : 'leave'}">${v.rd.left ? `Put row ${v.rd.total} back` : `Leave out row ${v.rd.total}`}</button></span></div>` : ''}
+      <div class="check"><span class="${{ok: 'g', plug: 'n', bad: 'r'}[ck.state]}" aria-hidden="true">${{ok: '✓', plug: '■', bad: '✕'}[ck.state]}</span><span>${esc(ck.text)}</span></div>${v.rd && v.rd.counted ? `<div class="check"><span class="n" aria-hidden="true">■</span><span>${esc(v.rd.counted)}</span></div>` : ''}${leaveLine(v.rd)}
       <div class="tools"><button class="btn" type="button" data-act="copyimg">Copy image</button><button class="btn" type="button" data-act="png" data-dl>Download PNG</button><button class="btn" type="button" data-act="svg" data-dl>Download SVG</button><button class="btn" type="button" data-act="copysvg" data-nodl>Copy SVG code</button><button class="btn" type="button" data-act="print" data-dl>Print or save as PDF</button></div>
     </div>
   </div></section>
@@ -1458,12 +1467,7 @@ document.addEventListener('click', async e => {
     else if (act === 'png') download(`${name}.png`, 'image/png', await png());
     else if (act === 'copyimg') { await navigator.clipboard.write([new ClipboardItem({'image/png': png()})]); flash(b, 'Copied'); }
     else if (act === 'print') window.print();
-    else if (act === 'leave' || act === 'putback') { // one action rebuilds the bridge; focus moves to the button that undoes it
-      const row = view.rd.total;
-      S.leave = act === 'leave'; render();
-      const u = $(`[data-act="${S.leave ? 'putback' : 'leave'}"]`); if (u) u.focus();
-      say(`Row ${row} is ${S.leave ? 'left out' : 'counted again'}. The bridge is rebuilt.`);
-    }
+    else if (act === 'leave' || act === 'putback') leaveOut(act);
   } catch (err) { flash(b, act === 'copyimg' ? 'Not allowed here' : 'That did not work'); }
 });
 
