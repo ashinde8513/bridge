@@ -1,6 +1,6 @@
 # PROJECT STATE — bridge
 
-Last updated: 2026-12-11
+Last updated: 2026-12-13
 
 ## Current status
 - Bridge is one self-contained page, `index.html`, with no build step, no dependency and no network request. It turns two columns of numbers into a waterfall chart, a driver table and commentary.
@@ -60,14 +60,21 @@ Last updated: 2026-12-11
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. Ask the owner to approve pushing branch `fix/a11y` (commits 6c92561, 3839730, 56e277c, d876954, 5ab139b and one commit that adds a test) and opening a pull request against `main`.
-2. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
-3. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
-4. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
-5. Add browser checks for two behaviours no Node test can reach: a table scroller becomes a Tab stop when a resize makes it overflow, and the floating main button hides while the data box is on screen. A reviewer confirmed both by hand in Chromium.
+1. Merge the inline icon line for `index.html` (branch `fix/inline-icon`, which waits for the owner's approval to push), so Firefox stops logging a console error for `/favicon.ico`. Then load the live page in Firefox and confirm that the console is clean.
+2. Then check what is still unchecked: real Safari, a real screen reader and real print.
+3. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
+4. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
+5. Next feature, if wanted: a three-way split that shows the joint price and volume term on its own, and a currency effect.
+6. Add browser checks for two behaviours no Node test can reach: a table scroller becomes a Tab stop when a resize makes it overflow, and the floating main button hides while the data box is on screen. A reviewer confirmed both by hand in Chromium.
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
+### 2026-12-13 - Claude - Accessibility fixes are public
+- Pull request "Leave out a row that equals all the others; keyboard and screen-reader fixes" (https://github.com/ashinde8513/bridge/pull/3) merged on 2026-12-11 as 0be4865. GitHub Pages run 48868449691 passed. The live page https://ashinde8513.github.io/bridge/ is byte-equal to the merged `index.html`.
+- Loaded live in Playwright's Chromium and WebKit: 0 console messages, 0 page errors, 0 requests to another host.
+- Checked in Playwright's Firefox on 2026-12-13: 8 of 9 checks pass. Served over http, Firefox logs one console error, because the browser asks for `/favicon.ico` and the page's own content policy blocks it. The fix is on branch `fix/inline-icon`, not pushed.
+- Not verified: real Safari, a real screen reader, real print.
+
 ### 2026-12-11 — Claude — Leave-out control and accessibility fixes (branch fix/a11y)
 - Six commits on `fix/a11y` from `main` 8458f8b (the fifth, 5ab139b, is the last accessibility round and the sixth adds one test): 6c92561 adds the leave-out control, 3839730 makes the table scrollers keyboard reachable and announces results, 56e277c offers the control only on an exact tie, and d876954 makes the offered row's note name the same sum as the line and tightens the print test.
 - The control offers to leave out the one row that equals all the other counted rows, and only on an exact tie at the file's rounding. Wrong offers on 3-row account flux files at $1K to $10K: 5.57% before, 0.97% after, none inexact. A second button puts the row back, and the choice resets on new data or a new bridge type.
