@@ -1,6 +1,6 @@
 # PROJECT STATE — bridge
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 ## Current status
 - Bridge is one self-contained page, `index.html`, with no build step, no dependency and no network request. It turns two columns of numbers into a waterfall chart, a driver table and commentary.
@@ -13,7 +13,7 @@ Last updated: 2026-12-13
 - A private demo copy of the page is kept outside this repository. It is the same file with the Content-Security-Policy line removed, because its host sets its own.
 
 ## Validation (2026-12-04)
-- Since this section was written the page has had two more releases and now has 84 tests, and it was loaded in Playwright's Firefox on 2026-12-13 (see Recent sessions). The rest of this section is as written on 2026-12-04.
+- Since this section was written the page has had two more releases and now has 84 tests, and it was loaded in Playwright's Firefox on 2026-12-14 (see Recent sessions). The rest of this section is as written on 2026-12-04.
 - `node --test` from the repository root: 57 tests, 57 pass, 0 fail, on Node 22 and Node 26. Expected values in the tests are worked out by hand.
 - Two independent code reviews. The first, on the first build, matched the four calculations against a separate implementation in 20,000 random cases per type, and 30,000 random pastes produced no exception and no NaN. Its findings were fixed in two rounds (wording that could mislead, number parsing, stale explanations, export contents, accessibility and weaker tests). The second review checked those two rounds: 6,000 cases per type and 80,000 random pastes showed no calculation error, and it found 12 other issues (3 high, 4 medium, 5 low), which a third round fixed with tests.
 - A third independent review checked the third round. Arithmetic matched the earlier code on 16,000 random bridges and the header mapping on 35 layouts. It found 6 issues, all in two places: the rule for computed lines in account flux (a typed `Gross Profit` row was counted twice, a `Subtotal` type cell stopped the load, and decorated names such as `Net Income - GAAP` were kept) and the commentary when the roll-up outweighs every named driver. All six are fixed with tests.
@@ -70,10 +70,10 @@ Last updated: 2026-12-13
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
-### 2026-12-13 - Claude - Accessibility fixes are public
+### 2026-12-14 - Claude - Accessibility fixes are public
 - Pull request "Leave out a row that equals all the others; keyboard and screen-reader fixes" (https://github.com/ashinde8513/bridge/pull/3) merged on 2026-12-11 as 0be4865. GitHub Pages run 48868449691 passed. The live page https://ashinde8513.github.io/bridge/ is byte-equal to the merged `index.html`.
 - Loaded live in Playwright's Chromium and WebKit: 0 console messages, 0 page errors, 0 requests to another host.
-- Checked in Playwright's Firefox on 2026-12-13: 8 of 9 checks pass. Served over http, Firefox logs one console error, because the browser asks for `/favicon.ico` and the page's own content policy blocks it. The fix is on branch `fix/inline-icon`, not pushed.
+- Checked in Playwright's Firefox on 2026-12-14: 8 of 9 checks pass. Served over http, Firefox logs one console error, because the browser asks for `/favicon.ico` and the page's own content policy blocks it. The fix is on branch `fix/inline-icon`, not pushed.
 - Not verified: real Safari, a real screen reader, real print.
 
 ### 2026-12-11 — Claude — Leave-out control and accessibility fixes (branch fix/a11y)
