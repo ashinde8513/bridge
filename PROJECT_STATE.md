@@ -13,6 +13,7 @@ Last updated: 2026-12-13
 - A private demo copy of the page is kept outside this repository. It is the same file with the Content-Security-Policy line removed, because its host sets its own.
 
 ## Validation (2026-12-04)
+- Since this section was written the page has had two more releases and now has 84 tests, and it was loaded in Playwright's Firefox on 2026-12-13 (see Recent sessions). The rest of this section is as written on 2026-12-04.
 - `node --test` from the repository root: 57 tests, 57 pass, 0 fail, on Node 22 and Node 26. Expected values in the tests are worked out by hand.
 - Two independent code reviews. The first, on the first build, matched the four calculations against a separate implementation in 20,000 random cases per type, and 30,000 random pastes produced no exception and no NaN. Its findings were fixed in two rounds (wording that could mislead, number parsing, stale explanations, export contents, accessibility and weaker tests). The second review checked those two rounds: 6,000 cases per type and 80,000 random pastes showed no calculation error, and it found 12 other issues (3 high, 4 medium, 5 low), which a third round fixed with tests.
 - A third independent review checked the third round. Arithmetic matched the earlier code on 16,000 random bridges and the header mapping on 35 layouts. It found 6 issues, all in two places: the rule for computed lines in account flux (a typed `Gross Profit` row was counted twice, a `Subtotal` type cell stopped the load, and decorated names such as `Net Income - GAAP` were kept) and the commentary when the roll-up outweighs every named driver. All six are fixed with tests.
@@ -60,7 +61,7 @@ Last updated: 2026-12-13
 - The export guard against spreadsheet formulas puts an apostrophe before text that starts with `=`, `+`, `-` or `@`, except a plain negative number such as `-0.04`.
 
 ## Exact next step
-1. Merge the inline icon line for `index.html` (branch `fix/inline-icon`, which waits for the owner's approval to push), so Firefox stops logging a console error for `/favicon.ico`. Then load the live page in Firefox and confirm that the console is clean.
+1. The inline icon line for `index.html` is on branch `fix/inline-icon`. Until it is merged, Firefox logs one console error for `/favicon.ico`. Once it is merged, load the live page in Firefox and confirm that the console is clean.
 2. Then check what is still unchecked: real Safari, a real screen reader and real print.
 3. Open `index.html` from Finder in Chrome and Safari. Click Download PNG, Download CSV and Copy image once each, then print one bridge. These were only exercised with stubs or in headless Chrome. Repeat them on the hosted page.
 4. Try each type on a real layout with non-sensitive numbers, and add any header that is not recognized as an alias with a test.
